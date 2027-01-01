@@ -1,11 +1,29 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, mutateProject, ravelryDownloadUrl, type Pattern, type Project } from './db'
+import { db, mutateProject, ravelryDownloadUrl, type Pattern, type Project, type ProjectFile } from './db'
+import { useObjectUrl } from './hooks'
+import { MAX_SYNC_FILE } from './sync'
 import Sheet from './Sheet'
 import { PatternBrowser } from './Patterns'
 import { applyPattern, loadClaudeKey, PatternReadError, readPattern, saveClaudeKey, toProjectParts, type ReadResult } from './patternReader'
 
-/** Read a pattern PDF with Claude, show what it found, and apply it to the project on confirmation. */
+function SavedFile({ f, onRead }: { f: ProjectFile; onRead?: () => void }) {
+  const url = useObjectUrl(f.blob)
+  const mb = f.blob.size / 1048576
+  return (
+    <div className="section savedfile">
+      <b>{f.name}</b>
+      <span className="muted">{mb < 0.1 ? '< 0.1' : mb.toFixed(1)} MB{f.blob.size > MAX_SYNC_FILE && ' · too large to sync, kept on this device only'}</span>
+      <div className="row">
+        <a className="button small" href={url} target="_blank" rel="noreferrer">Open</a>
+        {onRead && <button className="small" onClick={onRead}>Read with Claude</button>}
+        <button className="small plain" onClick={() => { if (confirm(`Remove ${f.name} from this project?`)) db.files.delete(f.id!) }}>Remove</button>
+      </div>
+    </div>
+  )
+}
+
+/** Keep the pattern PDF with the project, and read it with Claude into sections, steps, colors and charts. */
 export default function PatternReadCard({ p }: { p: Project }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -31,9 +49,15 @@ export default function PatternReadCard({ p }: { p: Project }) {
       y.patternYardsMax ??= x.yardsMax
     })
   }
-  const pick = (file?: File) => {
+  const saved = useLiveQuery(() => db.files.where('projectId').equals(p.id!).toArray(), [p.id]) ?? []
+  const startRead = (file: File) => { setError(''); setResult(null); setSize(p.size); setPicked(file) }
+  /** Keep the chosen PDF with the project; with an API key, go on to read it. */
+  const pick = async (file?: File) => {
     if (!file) return
-    setError(''); setResult(null); setSize(p.size); setPicked(file)
+    if (!saved.some((f) => f.name === file.name && f.blob.size === file.size)) {
+      await db.files.add({ projectId: p.id!, name: file.name, type: file.type || 'application/pdf', blob: file, addedAt: Date.now() })
+    }
+    if (key) startRead(file)
   }
   const read = async () => {
     if (!picked) return
@@ -59,10 +83,8 @@ export default function PatternReadCard({ p }: { p: Project }) {
 
   return (
     <div className="card">
-      <h3>Read a pattern PDF</h3>
-      {!key ? (
-        <p className="muted">Add a Claude API key on the <a href="#/more">More</a> tab and the app can read a pattern PDF and lay out its sections, steps, colors and charts for you.</p>
-      ) : busy ? (
+      <h3>Pattern PDF</h3>
+      {busy ? (
         <p role="status">{busy}<br /><span className="muted">This can take a few minutes. Keep the app open.</span></p>
       ) : picked ? (
         <>
@@ -94,7 +116,9 @@ export default function PatternReadCard({ p }: { p: Project }) {
         </>
       ) : (
         <>
-          <p className="muted">Pick the pattern PDF from your device. The app asks which size you are making, then sends it to Anthropic to be read, using your API key.</p>
+          {saved.map((f) => <SavedFile key={f.id} f={f} onRead={key ? () => startRead(new File([f.blob], f.name, { type: f.type })) : undefined} />)}
+          <p className="muted">{saved.length ? 'Kept with this project and synced to your other devices.' : 'Pick the pattern PDF from your device and it is kept with this project, so you can open it here and on your other devices.'}{' '}
+            {key ? 'After you pick one, the app asks your size and sends it to Anthropic to be read, using your API key.' : <>To have the app read it into sections and steps, add a Claude API key on the <a href="#/more">More</a> tab.</>}</p>
           {files.length > 0 && (
             <div className="getpdf">
               <p className="muted">Ravelry does not let the app download your PDFs directly. Tap to download it from Ravelry (you need to be signed in there), then choose the downloaded file below.</p>
@@ -113,7 +137,7 @@ export default function PatternReadCard({ p }: { p: Project }) {
           )}
           {linking && <Sheet title="Link a pattern" onClose={() => setLinking(false)}><PatternBrowser patterns={library} onPick={link} /></Sheet>}
           <label className="button wide">
-            Choose pattern PDF
+            {saved.length ? 'Add another PDF' : 'Choose pattern PDF'}
             <input type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
           </label>
           {error && <p role="alert" className="verdict bad">{error}</p>}

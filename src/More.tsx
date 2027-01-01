@@ -14,10 +14,11 @@ const toDataUrl = (b: Blob) => new Promise<string>((res, rej) => {
 
 export async function exportAll(): Promise<string> {
   const photos = await Promise.all((await db.photos.toArray()).map(async (p) => ({ ...p, blob: await toDataUrl(p.blob) })))
+  const files = await Promise.all((await db.files.toArray()).map(async (f) => ({ ...f, blob: await toDataUrl(f.blob) })))
   return JSON.stringify({
     app: 'knitting-tracker', version: 1, exportedAt: new Date().toISOString(),
     projects: await db.projects.toArray(), sessions: await db.sessions.toArray(), tools: await db.tools.toArray(),
-    patterns: await db.patterns.toArray(), yarns: await db.yarns.toArray(), photos,
+    patterns: await db.patterns.toArray(), yarns: await db.yarns.toArray(), photos, files,
   })
 }
 
@@ -25,7 +26,9 @@ export async function importAll(text: string) {
   const data = JSON.parse(text)
   if (data.app !== 'knitting-tracker' || !Array.isArray(data.projects)) throw new Error('This is not a Knitting Tracker backup file.')
   const photos = await Promise.all((data.photos ?? []).map(async (p: any) => ({ ...p, blob: await (await fetch(p.blob)).blob() })))
-  await withoutTracking(() => db.transaction('rw', [db.projects, db.sessions, db.photos, db.tools, db.patterns, db.yarns], async () => {
+  const files = await Promise.all((data.files ?? []).map(async (f: any) => ({ ...f, blob: await (await fetch(f.blob)).blob() })))
+  await withoutTracking(() => db.transaction('rw', [db.projects, db.sessions, db.photos, db.tools, db.patterns, db.yarns, db.files], async () => {
+    await db.files.clear(); await db.files.bulkAdd(files)
     await Promise.all([db.projects.clear(), db.sessions.clear(), db.photos.clear(), db.tools.clear(), db.patterns.clear(), db.yarns.clear()])
     await db.patterns.bulkAdd(data.patterns ?? [])
     await db.yarns.bulkAdd(data.yarns ?? [])

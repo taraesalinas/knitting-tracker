@@ -28,13 +28,20 @@ describe('mergeDocs', () => {
       projects: [project('a', 5)],
       sessions: [{ sid: 's', updatedAt: 20, projectSid: 'a', start: 0, end: 1 }],
       photos: [{ sid: 'ph', updatedAt: 20, projectSid: 'a', takenAt: 0 }],
+      files: [{ sid: 'f', updatedAt: 20, projectSid: 'a', name: 'p.pdf', type: 'application/pdf', addedAt: 0 }],
       tools: [{ sid: 't', updatedAt: 3, projectSid: 'a', name: 'US 6', kind: '', size: '', place: '', loanedTo: '' }],
     })
     const m = mergeDocs(phone, laptop)
     expect(m.sessions).toEqual([])
     expect(m.photos).toEqual([])
+    expect(m.files).toEqual([])
     expect(m.tools[0].projectSid).toBeNull()
-    expect(m.tombstones).toMatchObject({ a: 10, s: 20, ph: 20 })
+    expect(m.tombstones).toMatchObject({ a: 10, s: 20, ph: 20, f: 20 })
+  })
+  it('carries kept documents, and reads a copy saved before they existed', () => {
+    const file = { sid: 'f', updatedAt: 5, projectSid: 'a', name: 'p.pdf', type: 'application/pdf', addedAt: 1 }
+    const old = { ...doc({ projects: [project('a', 1)] }), files: undefined } as unknown as SyncDoc
+    expect(mergeDocs(doc({ projects: [project('a', 1)], files: [file] }), old).files).toEqual([file])
   })
   it('keeps the newer copy of the Ravelry data', () => {
     const older = doc({ ravelry: { syncedAt: 1, patterns: [], yarns: [] } })

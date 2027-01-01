@@ -133,3 +133,5 @@ button.pick:disabled { opacity: .55; }
 .trace > * + * { margin-top: 8px; } .swatch.big { width: 36px; min-width: 36px; height: 36px; min-height: 36px; border-radius: 8px; }
 .trace select { width: auto; max-width: 60%; }
 .cell { font-size: calc(var(--cell) * .55); }
+.savedfile > * { display: block; } .savedfile > * + * { margin-top: 4px; } .savedfile .row { display: flex; }
+button.plain { background: none; color: var(--muted); }

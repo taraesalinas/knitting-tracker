@@ -11,6 +11,8 @@ how long is left, which tools are on which project, and photos along the way.
 - **Pattern steps, repeats and charts**: each section can hold row-by-row instructions, a repeat count
   (for cable and lace repeats) and a colorwork or cable chart. The counter shows the instruction,
   repeat and chart line for the row you are on.
+- **Pattern PDF kept with the project**: a PDF you pick is stored with the project, opens from there,
+  and syncs to your other devices (up to 25 MB each).
 - **Read a pattern PDF**: with your own Claude API key saved on the More tab, pick a pattern PDF on a
   project and Claude lays out its sections, steps, repeats, colors and charts for you to review and
   apply. The PDF is sent to Anthropic; each read is charged to your API account. Check the result
@@ -57,13 +59,12 @@ tab. The keys are kept in that browser only and are never part of the repository
    **Contents: Read and write**.
 3. On each device, enter the repository (`owner/name`) and the token on the More tab.
 
-The token is kept in that browser only. The repository holds `data.json` and a `photos/` folder.
+The token is kept in that browser only. The repository holds `data.json`, a `photos/` folder and a `files/` folder of pattern PDFs.
 
 ## Not built yet
 
 - Downloading pattern PDFs from Ravelry inside the app. Ravelry refuses download links to personal API
   keys, so the app links to Ravelry's own download page and you pick the downloaded file.
-- Keeping the pattern PDF inside the app.
 
 - Importing the Ravelry needle inventory into Tools.
 

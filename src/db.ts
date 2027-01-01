@@ -162,6 +162,16 @@ export interface Photo extends Synced {
   takenAt: number
 }
 
+/** A document kept with a project, such as the pattern PDF. */
+export interface ProjectFile extends Synced {
+  id?: number
+  projectId: number
+  name: string
+  type: string
+  blob: Blob
+  addedAt: number
+}
+
 export const TOOL_KINDS = ['Circular needle', 'DPNs', 'Straight needles', 'Interchangeable tip', 'Cable', 'Crochet hook', 'Notion'] as const
 
 export interface Tool extends Synced {
@@ -181,6 +191,7 @@ class KnitDB extends Dexie {
   tools!: Table<Tool, number>
   patterns!: Table<Pattern, string>
   yarns!: Table<Yarn, number>
+  files!: Table<ProjectFile, number>
   constructor() {
     super('knitting-tracker')
     this.version(1).stores({
@@ -202,13 +213,15 @@ class KnitDB extends Dexie {
     }).upgrade(async (tx) => {
       const now = Date.now()
       for (const name of SYNCED_TABLES) {
+        if (name === 'files') continue // added in a later version
         await tx.table(name).toCollection().modify((r: Synced) => { r.sid ??= crypto.randomUUID(); r.updatedAt ??= now })
       }
     })
+    this.version(4).stores({ files: '++id, projectId, sid' })
   }
 }
 
-export const SYNCED_TABLES = ['projects', 'sessions', 'photos', 'tools'] as const
+export const SYNCED_TABLES = ['projects', 'sessions', 'photos', 'tools', 'files'] as const
 
 export const db = new KnitDB()
 
@@ -286,7 +299,8 @@ export async function stopTimers() {
 }
 
 export async function deleteProject(id: number) {
-  await db.transaction('rw', db.projects, db.sessions, db.photos, db.tools, async () => {
+  await db.transaction('rw', [db.projects, db.sessions, db.photos, db.tools, db.files], async () => {
+    await db.files.where('projectId').equals(id).delete()
     await db.sessions.where('projectId').equals(id).delete()
     await db.photos.where('projectId').equals(id).delete()
     await db.tools.where('projectId').equals(id).modify({ projectId: null })

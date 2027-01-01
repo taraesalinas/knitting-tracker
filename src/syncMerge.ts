@@ -4,6 +4,7 @@ import type { Pattern, Project, Yarn } from './db'
 export type RProject = Omit<Project, 'id'> & { sid: string }
 export interface RSession { sid: string; updatedAt: number; projectSid: string; start: number; end: number | null }
 export interface RPhoto { sid: string; updatedAt: number; projectSid: string; takenAt: number }
+export interface RFile { sid: string; updatedAt: number; projectSid: string; name: string; type: string; addedAt: number }
 export interface RTool { sid: string; updatedAt: number; projectSid: string | null; name: string; kind: string; size: string; place: string; loanedTo: string }
 export interface RavelryCopy { syncedAt: number; patterns: Pattern[]; yarns: Yarn[] }
 
@@ -13,12 +14,14 @@ export interface SyncDoc {
   sessions: RSession[]
   photos: RPhoto[]
   tools: RTool[]
+  /** Documents kept with projects. Their contents are separate files in the repository. */
+  files: RFile[]
   /** Deleted records: shared id to time of deletion. */
   tombstones: Record<string, number>
   ravelry?: RavelryCopy
 }
 
-export const emptyDoc = (): SyncDoc => ({ version: 1, projects: [], sessions: [], photos: [], tools: [], tombstones: {} })
+export const emptyDoc = (): SyncDoc => ({ version: 1, projects: [], sessions: [], photos: [], tools: [], files: [], tombstones: {} })
 
 function mergeList<T extends { sid: string; updatedAt: number }>(a: T[], b: T[], tombstones: Record<string, number>): T[] {
   const bySid = new Map<string, T>()
@@ -48,11 +51,12 @@ export function mergeDocs(a: SyncDoc, b: SyncDoc): SyncDoc {
     })
   const sessions = dropOrphans(mergeList(a.sessions, b.sessions, tombstones))
   const photos = dropOrphans(mergeList(a.photos, b.photos, tombstones))
+  const files = dropOrphans(mergeList(a.files ?? [], b.files ?? [], tombstones))
   const tools = mergeList(a.tools, b.tools, tombstones).map((t) => (t.projectSid && !alive.has(t.projectSid) ? { ...t, projectSid: null } : t))
 
   const ravelry = !b.ravelry ? a.ravelry : !a.ravelry ? b.ravelry : b.ravelry.syncedAt > a.ravelry.syncedAt ? b.ravelry : a.ravelry
   const sortedTombstones = Object.fromEntries(Object.entries(tombstones).sort(([x], [y]) => (x < y ? -1 : 1)))
-  return { version: 1, projects, sessions, photos, tools, tombstones: sortedTombstones, ...(ravelry ? { ravelry } : {}) }
+  return { version: 1, projects, sessions, photos, tools, files, tombstones: sortedTombstones, ...(ravelry ? { ravelry } : {}) }
 }
 
 /** Order-independent comparison, used to decide whether anything needs uploading. */
