@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { db, withoutTracking } from './db'
 import SyncCard from './SyncCard'
+import { ClaudeKeyCard } from './PatternReadCard'
 import { syncNow } from './sync'
 import RavelryCard from './RavelryCard'
 
@@ -57,9 +58,10 @@ export default function More() {
       <header className="top"><h1>More</h1></header>
       <RavelryCard />
       <SyncCard />
+      <ClaudeKeyCard />
       <div className="card">
         <h3>Backup</h3>
-        <p>A backup is one file holding everything in the app on this device. Your Ravelry keys and sync token are not included.</p>
+        <p>A backup is one file holding everything in the app on this device. Your Ravelry keys, sync token and Claude API key are not included.</p>
         <button className="primary wide" onClick={download}>Download backup</button>
         <label className="button wide">
           Restore from a backup file

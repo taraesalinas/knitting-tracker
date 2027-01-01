@@ -121,3 +121,4 @@ h4 { font-size: .85rem; margin: 14px 0 6px; color: var(--muted); text-transform:
 input[type=color] { width: 48px; min-width: 48px; padding: 3px; flex: none; }
 .keyfield { width: 72px; flex: none; }
 .colorrow .row { align-items: flex-end; }
+ul.found { margin: 4px 0; padding-left: 20px; font-size: .9rem; font-weight: 400; } ul.found li { margin: 3px 0; line-height: 1.4; }

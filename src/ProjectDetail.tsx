@@ -7,6 +7,7 @@ import { shrinkImage } from './image'
 import ProjectYarnCard from './ProjectYarnCard'
 import { ColorsCard, PatternNow, SectionPattern } from './PatternParts'
 import { normalizeSection } from './pattern'
+import PatternReadCard from './PatternReadCard'
 
 export default function ProjectDetail({ id }: { id: number }) {
   const p = useLiveQuery(() => db.projects.get(id).then((x) => x ?? null), [id])
@@ -94,6 +95,8 @@ export default function ProjectDetail({ id }: { id: number }) {
         <Field multiline label="Note to future me" value={p.stoppedAt} placeholder="e.g. just finished the 3rd cable cross, left sleeve on waste yarn"
           onSave={(v) => save({ stoppedAt: v })} />
       </div>
+
+      <PatternReadCard p={p} />
 
       <div className="card">
         <h3>Sections</h3>
