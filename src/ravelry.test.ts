@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mapProject, mapQueued, mapStatus, mapVolume, mapYarn } from './ravelry'
+import { mapFiles, mapProject, mapQueued, mapStatus, mapVolume, mapYarn } from './ravelry'
 
 describe('Ravelry mapping', () => {
   it('maps statuses', () => {
@@ -27,6 +27,16 @@ describe('Ravelry mapping', () => {
     expect(book.url).toBe('https://www.ravelry.com/people/me/library')
     expect(book.imageUrl).toBe('https://img/c.jpg')
     expect(book.key).toBe('v2')
+  })
+
+  it('keeps the PDFs attached to a library entry', () => {
+    const files = mapFiles({ volume_attachments: [
+      { product_attachment_id: 11, filename: 'Hat_ENG.pdf', content_type: 'application/pdf' },
+      { product_attachment_id: 12, filename: 'chart.png', content_type: 'image/png' },
+    ] })
+    expect(files).toEqual([{ id: 11, filename: 'Hat_ENG.pdf' }])
+    expect(mapVolume({ id: 1, pattern_id: 10, title: 'Hat' }, 'me', {}, files).files).toEqual(files)
+    expect(mapVolume({ id: 1, pattern_id: 10, title: 'Hat' }, 'me', {}, []).files).toBeUndefined()
   })
 
   it('maps a queue entry', () => {

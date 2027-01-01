@@ -56,7 +56,9 @@ The token is kept in that browser only. The repository holds `data.json` and a `
 
 ## Not built yet
 
-- Keeping the pattern PDF inside the app, or fetching it from Ravelry; you pick the file from your device.
+- Downloading pattern PDFs from Ravelry inside the app. Ravelry refuses download links to personal API
+  keys, so the app links to Ravelry's own download page and you pick the downloaded file.
+- Keeping the pattern PDF inside the app.
 
 - Importing the Ravelry needle inventory into Tools.
 

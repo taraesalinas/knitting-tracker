@@ -114,7 +114,17 @@ export interface Pattern {
   url: string
   yardsMin?: number
   yardsMax?: number
+  /** PDFs attached to this library entry on Ravelry. */
+  files?: PatternFile[]
 }
+
+export interface PatternFile {
+  id: number
+  filename: string
+}
+
+/** Ravelry's own download page for a library PDF. It needs you to be signed in to Ravelry in the browser. */
+export const ravelryDownloadUrl = (f: PatternFile) => `https://www.ravelry.com/download/${f.id}/checkout`
 
 /** A stash entry from Ravelry. */
 export interface Yarn {

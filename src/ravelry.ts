@@ -1,4 +1,4 @@
-import { blankProject, db, type Pattern, type Project, type ProjectYarn, type Status, type Yarn } from './db'
+import { blankProject, db, type Pattern, type PatternFile, type Project, type ProjectYarn, type Status, type Yarn } from './db'
 
 const API = 'https://api.ravelry.com'
 const SITE = 'https://www.ravelry.com'
@@ -55,7 +55,12 @@ export function mapYarn(s: Rec, username: string): Yarn {
   }
 }
 
-export function mapVolume(v: Rec, username: string, info: PatternInfo): Pattern {
+export const mapFiles = (volume: Rec): PatternFile[] =>
+  (volume.volume_attachments ?? [])
+    .filter((a: Rec) => a.product_attachment_id && (a.content_type === 'application/pdf' || /\.pdf$/i.test(a.filename ?? '')))
+    .map((a: Rec) => ({ id: a.product_attachment_id, filename: a.filename ?? 'pattern.pdf' }))
+
+export function mapVolume(v: Rec, username: string, info: PatternInfo, files?: PatternFile[]): Pattern {
   const found = v.pattern_id ? info[v.pattern_id] : undefined
   const link = found?.permalink
   return {
@@ -68,6 +73,7 @@ export function mapVolume(v: Rec, username: string, info: PatternInfo): Pattern 
     url: link ? `${SITE}/patterns/library/${link}` : `${SITE}/people/${username}/library`,
     yardsMin: found?.yardsMin,
     yardsMax: found?.yardsMax,
+    ...(files?.length ? { files } : {}),
   }
 }
 
@@ -171,6 +177,17 @@ export async function syncFromRavelry(c: Connection, progress: (msg: string) => 
   progress('Reading your pattern library…')
   const volumes = await getAll(c, `people/${u}/library/search.json`, 'volumes')
   const queue = await getAll(c, `people/${u}/queue/list.json`, 'queued_projects')
+  // Which PDFs each library entry has. Entries already looked up on this device are not asked for again.
+  progress('Finding your pattern PDFs…')
+  const before = new Map((await db.patterns.toArray()).map((p) => [p.key, p.files]))
+  const files = new Map<number, PatternFile[]>()
+  const todo = volumes.filter((v) => v.has_downloads && !before.get(`v${v.id}`))
+  for (const v of volumes) { const known = before.get(`v${v.id}`); if (known) files.set(v.id, known) }
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let v = todo.pop(); v; v = todo.pop()) {
+      try { files.set(v.id, mapFiles((await get(c, `volumes/${v.id}.json`)).volume ?? {})) } catch { /* the entry still imports, without its PDF link */ }
+    }
+  }))
   progress('Reading your stash…')
   const stash = await getAll(c, `people/${u}/stash/list.json`, 'stash')
   progress('Reading your projects…')
@@ -191,7 +208,7 @@ export async function syncFromRavelry(c: Connection, progress: (msg: string) => 
     .map((p) => ({ id: p.id!, found: permalinks[patternOf.get(p.ravelryId!)] ?? {} }))
     .filter((x) => x.found?.yardsMin || x.found?.yardsMax)
 
-  const patterns = [...volumes.map((v) => mapVolume(v, c.username, permalinks)), ...queue.map((q) => mapQueued(q, c.username, permalinks))]
+  const patterns = [...volumes.map((v) => mapVolume(v, c.username, permalinks, files.get(v.id))), ...queue.map((q) => mapQueued(q, c.username, permalinks))]
   const yarns = stash.map((s) => mapYarn(s, c.username))
   progress('Saving…')
   await db.transaction('rw', db.patterns, db.yarns, db.projects, async () => {

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, newProject, type Pattern } from './db'
+import { db, newProject, ravelryDownloadUrl, type Pattern } from './db'
 
 const yardage = (p: Pattern): string | false => {
   const lo = p.yardsMin ?? p.yardsMax, hi = p.yardsMax ?? p.yardsMin
@@ -43,6 +43,7 @@ export default function Patterns() {
                 <span className="muted">{[p.author, yardage(p), p.source === 'queue' && 'In queue'].filter(Boolean).join(' · ')}</span>
                 <div className="row">
                   <a className="button small" href={p.url} target="_blank" rel="noreferrer">Open on Ravelry</a>
+                  {p.files?.map((f) => <a key={f.id} className="button small" href={ravelryDownloadUrl(f)} target="_blank" rel="noreferrer" title={f.filename}>PDF</a>)}
                   <button className="small" onClick={() => start(p)}>Start project</button>
                 </div>
               </div>

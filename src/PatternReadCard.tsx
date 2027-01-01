@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { mutateProject, type Project } from './db'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db, mutateProject, ravelryDownloadUrl, type Project } from './db'
 import { applyPattern, loadClaudeKey, PatternReadError, readPattern, saveClaudeKey, toProjectParts, type ReadResult } from './patternReader'
 
 /** Read a pattern PDF with Claude, show what it found, and apply it to the project on confirmation. */
@@ -8,6 +9,10 @@ export default function PatternReadCard({ p }: { p: Project }) {
   const [error, setError] = useState('')
   const [result, setResult] = useState<ReadResult | null>(null)
   const key = loadClaudeKey()
+  // The PDFs of this project's pattern in the Ravelry library, when it came from there.
+  const files = useLiveQuery(async () => (p.patternUrl
+    ? (await db.patterns.where('source').equals('library').toArray()).filter((x) => x.url === p.patternUrl).flatMap((x) => x.files ?? [])
+    : []), [p.patternUrl]) ?? []
 
   const read = async (file?: File) => {
     if (!file) return
@@ -57,6 +62,12 @@ export default function PatternReadCard({ p }: { p: Project }) {
       ) : (
         <>
           <p className="muted">Pick the pattern PDF from your device. It is sent to Anthropic to be read, using your API key{p.size ? `, for size ${p.size}` : '. Set the size under Details first if the pattern has several'}.</p>
+          {files.length > 0 && (
+            <div className="getpdf">
+              <p className="muted">Ravelry does not let the app download your PDFs directly. Tap to download it from Ravelry (you need to be signed in there), then choose the downloaded file below.</p>
+              {files.map((f) => <a key={f.id} className="button small" href={ravelryDownloadUrl(f)} target="_blank" rel="noreferrer">Download {f.filename}</a>)}
+            </div>
+          )}
           <label className="button wide">
             Choose pattern PDF
             <input type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { read(e.target.files?.[0]); e.target.value = '' }} />
