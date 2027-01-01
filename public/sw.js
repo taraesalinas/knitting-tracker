@@ -1,9 +1,10 @@
 // Network first, falling back to the last copy seen, so the app opens offline.
-const CACHE = 'knitting-v1'
+const CACHE = 'knitting-v2'
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()))
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return
+  // Only the app's own files are cached; Ravelry photos and API calls go straight to the network.
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return
   e.respondWith(
     fetch(e.request)
       .then((res) => {

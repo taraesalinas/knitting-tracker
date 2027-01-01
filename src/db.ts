@@ -43,6 +43,11 @@ export interface Project {
   patternUrl?: string
   needles?: string
   yarns?: ProjectYarn[]
+  /** Yardage the pattern calls for in your size, typed in by you. */
+  yardsNeeded?: number
+  /** Yardage range from the Ravelry pattern page, across all sizes. */
+  patternYardsMin?: number
+  patternYardsMax?: number
 }
 
 /** Yarn used on a project; `stashId` points at a stash entry when there is one. */
@@ -50,6 +55,10 @@ export interface ProjectYarn {
   stashId?: number
   name: string
   colorway: string
+  /** Yards set aside for this project. Falls back to what the stash entry holds. */
+  yardsHave?: number
+  /** Yards not yet knitted, as last measured. */
+  yardsLeft?: number
 }
 
 /** A pattern from the Ravelry library or queue. */
@@ -61,6 +70,8 @@ export interface Pattern {
   author: string
   imageUrl?: string
   url: string
+  yardsMin?: number
+  yardsMax?: number
 }
 
 /** A stash entry from Ravelry. */

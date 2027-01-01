@@ -4,7 +4,7 @@ import { db, deleteProject, mutateProject, saveProject, startTimer, stopTimers, 
 import { estimate, formatClock, formatDuration } from './estimate'
 import { Field, num, useNow, useObjectUrl } from './hooks'
 import { shrinkImage } from './image'
-import { amount } from './Yarn'
+import ProjectYarnCard from './ProjectYarnCard'
 
 export default function ProjectDetail({ id }: { id: number }) {
   const p = useLiveQuery(() => db.projects.get(id).then((x) => x ?? null), [id])
@@ -147,32 +147,7 @@ export default function ProjectDetail({ id }: { id: number }) {
         ) : <p className="muted">Add tools on the <a href="#/tools">Tools</a> tab.</p>}
       </div>
 
-      <div className="card">
-        <h3>Yarn</h3>
-        {(p.yarns ?? []).map((y, i) => {
-          const inStash = stash.find((s) => s.id === y.stashId)
-          return (
-            <div className="row" key={i}>
-              <span className="grow">
-                {y.name}{y.colorway && <span className="muted"> · {y.colorway}</span>}
-                {inStash && amount(inStash) && <span className="muted"> · {amount(inStash)} left in stash</span>}
-              </span>
-              <button className="x" aria-label={`Remove ${y.name}`} onClick={() => mutateProject(id, (x) => { x.yarns = (x.yarns ?? []).filter((_, j) => j !== i) })}>×</button>
-            </div>
-          )
-        })}
-        {!(p.yarns ?? []).length && <p className="muted">No yarn assigned.</p>}
-        {stash.length > 0 ? (
-          <select value="" aria-label="Add yarn from stash" onChange={(ev) => {
-            const y = stash.find((s) => s.id === Number(ev.target.value))
-            if (y) mutateProject(id, (x) => { x.yarns = [...(x.yarns ?? []), { stashId: y.id, name: y.name, colorway: y.colorway }] })
-          }}>
-            <option value="">+ Use yarn from stash…</option>
-            {[...stash].filter((s) => s.status === 'In stash' && !(p.yarns ?? []).some((y) => y.stashId === s.id)).sort((a, b) => a.name.localeCompare(b.name))
-              .map((s) => <option key={s.id} value={s.id}>{s.name}{s.colorway ? ` · ${s.colorway}` : ''}</option>)}
-          </select>
-        ) : <p className="muted">Connect Ravelry on the <a href="#/more">More</a> tab to pick from your stash.</p>}
-      </div>
+      <ProjectYarnCard p={p} stash={stash} />
 
       <div className="card">
         <h3>Photos</h3>

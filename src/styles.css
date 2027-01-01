@@ -92,3 +92,9 @@ details > * + * { margin-top: 8px; }
 a.photo { display: block; }
 .small { white-space: nowrap; }
 .project .row { flex-wrap: wrap; }
+.verdict { font-size: .9rem; font-weight: 600; }
+.verdict.good { color: var(--ok); }
+.verdict.warn { color: #8a5a00; }
+.verdict.bad { color: var(--warn); }
+.verdict.muted { font-weight: 400; }
+.pill.amber { background: #fbefd5; color: #8a5a00; }

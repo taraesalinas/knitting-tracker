@@ -23,6 +23,8 @@ export const clearConnection = () => localStorage.removeItem(KEY)
 // ---- Turning Ravelry records into the app's own ----
 
 type Rec = Record<string, any>
+/** What the app keeps about a Ravelry pattern, by pattern id. */
+export type PatternInfo = Record<number, { permalink?: string; yardsMin?: number; yardsMax?: number }>
 const photo = (p?: Rec | null): string | undefined => p?.small2_url ?? p?.medium_url ?? p?.square_url ?? undefined
 const n = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
 
@@ -53,8 +55,9 @@ export function mapYarn(s: Rec, username: string): Yarn {
   }
 }
 
-export function mapVolume(v: Rec, username: string, permalinks: Record<number, string>): Pattern {
-  const link = v.pattern_id && permalinks[v.pattern_id]
+export function mapVolume(v: Rec, username: string, info: PatternInfo): Pattern {
+  const found = v.pattern_id ? info[v.pattern_id] : undefined
+  const link = found?.permalink
   return {
     key: `v${v.id}`,
     source: 'library',
@@ -63,11 +66,14 @@ export function mapVolume(v: Rec, username: string, permalinks: Record<number, s
     author: v.author_name ?? '',
     imageUrl: photo(v.first_photo) ?? v.cover_image_url ?? undefined,
     url: link ? `${SITE}/patterns/library/${link}` : `${SITE}/people/${username}/library`,
+    yardsMin: found?.yardsMin,
+    yardsMax: found?.yardsMax,
   }
 }
 
-export function mapQueued(q: Rec, username: string, permalinks: Record<number, string>): Pattern {
-  const link = q.pattern_id && permalinks[q.pattern_id]
+export function mapQueued(q: Rec, username: string, info: PatternInfo): Pattern {
+  const found = q.pattern_id ? info[q.pattern_id] : undefined
+  const link = found?.permalink
   return {
     key: `q${q.id}`,
     source: 'queue',
@@ -76,6 +82,8 @@ export function mapQueued(q: Rec, username: string, permalinks: Record<number, s
     author: q.pattern_author_name ?? '',
     imageUrl: photo(q.best_photo),
     url: link ? `${SITE}/patterns/library/${link}` : `${SITE}/people/${username}/queue`,
+    yardsMin: found?.yardsMin,
+    yardsMax: found?.yardsMax,
   }
 }
 
@@ -87,13 +95,14 @@ const gauge = (p: Rec): string => {
 }
 
 /** A new local project from a Ravelry project's detail record. */
-export function mapProject(p: Rec, permalinks: Record<number, string>): Project {
+export function mapProject(p: Rec, info: PatternInfo): Project {
   const yarns: ProjectYarn[] = (p.packs ?? []).map((k: Rec) => ({
     stashId: k.stash_id ?? undefined,
     name: k.yarn_name ?? k.personal_name ?? 'Yarn',
     colorway: k.colorway ?? '',
   }))
-  const link = p.pattern_id && permalinks[p.pattern_id]
+  const found = p.pattern_id ? info[p.pattern_id] : undefined
+  const link = found?.permalink
   return {
     ...blankProject(),
     name: p.name ?? 'Untitled',
@@ -109,6 +118,8 @@ export function mapProject(p: Rec, permalinks: Record<number, string>): Project 
     patternUrl: link ? `${SITE}/patterns/library/${link}` : undefined,
     needles: (p.needle_sizes ?? []).map((s: Rec) => String(s.name).replace(/\s+/g, ' ')).join(', '),
     yarns,
+    patternYardsMin: found?.yardsMin,
+    patternYardsMax: found?.yardsMax,
   }
 }
 
@@ -137,12 +148,14 @@ async function getAll(c: Connection, path: string, field: string): Promise<Rec[]
   }
 }
 
-async function getPermalinks(c: Connection, ids: number[]): Promise<Record<number, string>> {
-  const out: Record<number, string> = {}
+async function getPatternInfo(c: Connection, ids: number[]): Promise<PatternInfo> {
+  const out: PatternInfo = {}
   const unique = [...new Set(ids)]
   for (let i = 0; i < unique.length; i += 50) {
     const d = await get(c, `patterns.json?ids=${unique.slice(i, i + 50).join('+')}`)
-    for (const [id, p] of Object.entries<Rec>(d.patterns ?? {})) if (p?.permalink) out[Number(id)] = p.permalink
+    for (const [id, p] of Object.entries<Rec>(d.patterns ?? {})) {
+      if (p) out[Number(id)] = { permalink: p.permalink ?? undefined, yardsMin: n(p.yardage) || undefined, yardsMax: n(p.yardage_max) || undefined }
+    }
   }
   return out
 }
@@ -163,14 +176,20 @@ export async function syncFromRavelry(c: Connection, progress: (msg: string) => 
   progress('Reading your projects…')
   const list = await getAll(c, `projects/${u}/list.json`, 'projects')
 
-  const known = new Set((await db.projects.toArray()).map((p) => p.ravelryId).filter(Boolean))
+  const existing = await db.projects.toArray()
+  const known = new Set(existing.map((p) => p.ravelryId).filter(Boolean))
   const fresh = list.filter((p) => !known.has(p.id))
   const details: Rec[] = []
   for (const p of fresh) details.push((await get(c, `projects/${u}/${p.id}.json`)).project)
 
   progress('Looking up pattern links…')
-  const ids = [...volumes, ...queue, ...details].map((x) => x.pattern_id).filter(Boolean)
-  const permalinks = await getPermalinks(c, ids)
+  const ids = [...volumes, ...queue, ...list].map((x) => x.pattern_id).filter(Boolean)
+  const permalinks = await getPatternInfo(c, ids)
+  // Imported projects from before yardage was read: fill in the pattern's range, nothing else.
+  const patternOf = new Map(list.map((p) => [p.id, p.pattern_id]))
+  const backfill = existing.filter((p) => p.ravelryId && p.patternYardsMin === undefined && p.patternYardsMax === undefined)
+    .map((p) => ({ id: p.id!, found: permalinks[patternOf.get(p.ravelryId!)] ?? {} }))
+    .filter((x) => x.found?.yardsMin || x.found?.yardsMax)
 
   const patterns = [...volumes.map((v) => mapVolume(v, c.username, permalinks)), ...queue.map((q) => mapQueued(q, c.username, permalinks))]
   const yarns = stash.map((s) => mapYarn(s, c.username))
@@ -179,6 +198,7 @@ export async function syncFromRavelry(c: Connection, progress: (msg: string) => 
     await db.patterns.clear(); await db.patterns.bulkPut(patterns)
     await db.yarns.clear(); await db.yarns.bulkPut(yarns)
     await db.projects.bulkAdd(details.map((p) => mapProject(p, permalinks)))
+    for (const x of backfill) await db.projects.update(x.id, { patternYardsMin: x.found.yardsMin, patternYardsMax: x.found.yardsMax })
   })
   localStorage.setItem('ravelry-last-sync', new Date().toISOString())
   return { patterns: volumes.length, queued: queue.length, yarns: yarns.length, projectsAdded: details.length, projectsKept: list.length - fresh.length }

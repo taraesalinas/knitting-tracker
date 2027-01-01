@@ -2,6 +2,11 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, newProject, type Pattern } from './db'
 
+const yardage = (p: Pattern): string | false => {
+  const lo = p.yardsMin ?? p.yardsMax, hi = p.yardsMax ?? p.yardsMin
+  return !!lo && !!hi && (lo === hi ? `${lo.toLocaleString()} yd` : `${lo.toLocaleString()}–${hi.toLocaleString()} yd`)
+}
+
 export default function Patterns() {
   const patterns = useLiveQuery(() => db.patterns.toArray())
   const [q, setQ] = useState('')
@@ -9,7 +14,7 @@ export default function Patterns() {
   if (!patterns) return null
 
   const start = async (p: Pattern) => {
-    location.hash = `#/p/${await newProject({ name: p.title, pattern: p.title, patternUrl: p.url, coverUrl: p.imageUrl, status: 'Planned' })}`
+    location.hash = `#/p/${await newProject({ name: p.title, pattern: p.title, patternUrl: p.url, coverUrl: p.imageUrl, status: 'Planned', patternYardsMin: p.yardsMin, patternYardsMax: p.yardsMax })}`
   }
   const needle = q.toLowerCase()
   const shown = patterns
@@ -35,7 +40,7 @@ export default function Patterns() {
               <div className="thumb" style={p.imageUrl ? { backgroundImage: `url(${p.imageUrl})` } : undefined} />
               <div className="body">
                 <strong>{p.title}</strong>
-                <span className="muted">{[p.author, p.source === 'queue' && 'In queue'].filter(Boolean).join(' · ')}</span>
+                <span className="muted">{[p.author, yardage(p), p.source === 'queue' && 'In queue'].filter(Boolean).join(' · ')}</span>
                 <div className="row">
                   <a className="button small" href={p.url} target="_blank" rel="noreferrer">Open on Ravelry</a>
                   <button className="small" onClick={() => start(p)}>Start project</button>

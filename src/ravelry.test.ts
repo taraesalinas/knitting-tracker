@@ -21,7 +21,7 @@ describe('Ravelry mapping', () => {
   })
 
   it('links a library pattern to its page, or to the library when it has none', () => {
-    const links = { 10: 'nice-hat' }
+    const links = { 10: { permalink: 'nice-hat', yardsMin: 241, yardsMax: 328 } }
     expect(mapVolume({ id: 1, pattern_id: 10, title: 'Nice Hat', author_name: 'A' }, 'me', links).url).toBe('https://www.ravelry.com/patterns/library/nice-hat')
     const book = mapVolume({ id: 2, pattern_id: null, title: 'A Book', cover_image_url: 'https://img/c.jpg' }, 'me', links)
     expect(book.url).toBe('https://www.ravelry.com/people/me/library')
@@ -30,8 +30,8 @@ describe('Ravelry mapping', () => {
   })
 
   it('maps a queue entry', () => {
-    const q = mapQueued({ id: 5, pattern_id: 10, short_pattern_name: 'Nice Hat', pattern_author_name: 'A' }, 'me', { 10: 'nice-hat' })
-    expect(q).toMatchObject({ key: 'q5', source: 'queue', title: 'Nice Hat', author: 'A' })
+    const q = mapQueued({ id: 5, pattern_id: 10, short_pattern_name: 'Nice Hat', pattern_author_name: 'A' }, 'me', { 10: { permalink: 'nice-hat', yardsMin: 241 } })
+    expect(q).toMatchObject({ key: 'q5', source: 'queue', title: 'Nice Hat', author: 'A', yardsMin: 241 })
   })
 
   it('maps a project with its yarn and needles', () => {
@@ -40,11 +40,12 @@ describe('Ravelry mapping', () => {
       size: 'M', gauge: 18, row_gauge: 24, gauge_divisor: 4, gauge_pattern: 'stockinette', notes: 'hi', first_photo: { medium_url: 'https://img/p.jpg' },
       needle_sizes: [{ name: 'US 7  - 4.5 mm' }, { name: 'US 8  - 5.0 mm' }],
       packs: [{ stash_id: 7, yarn_name: 'Mohair', colorway: 'Teal' }, { stash_id: null, yarn_name: null, personal_name: null, colorway: null }],
-    }, { 10: 'sunday' })
+    }, { 10: { permalink: 'sunday', yardsMin: 900, yardsMax: 1800 } })
     expect(p).toMatchObject({
       name: 'Cardigan', pattern: 'Sunday', status: 'Done', deadline: '2027-03-01', size: 'M', ravelryId: 99,
       gauge: '18 sts and 24 rows = 4in in stockinette', needles: 'US 7 - 4.5 mm, US 8 - 5.0 mm',
       coverUrl: 'https://img/p.jpg', patternUrl: 'https://www.ravelry.com/patterns/library/sunday',
+      patternYardsMin: 900, patternYardsMax: 1800,
     })
     expect(p.yarns).toEqual([{ stashId: 7, name: 'Mohair', colorway: 'Teal' }, { stashId: undefined, name: 'Yarn', colorway: '' }])
     expect(p.sections).toEqual([])

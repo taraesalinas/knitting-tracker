@@ -1,12 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, newProject, STATUSES, type Photo, type Project, type Session } from './db'
+import { db, newProject, STATUSES, type Photo, type Project, type Session, type Yarn } from './db'
 import { estimate, formatDuration } from './estimate'
 import { useNow, useObjectUrl } from './hooks'
+import { projectYarnOutlooks } from './ProjectYarnCard'
 
 export default function ProjectList() {
   const projects = useLiveQuery(() => db.projects.toArray())
   const sessions = useLiveQuery(() => db.sessions.toArray()) ?? []
   const photos = useLiveQuery(() => db.photos.toArray()) ?? []
+  const stash = useLiveQuery(() => db.yarns.toArray()) ?? []
   const now = useNow(sessions.some((s) => s.end === null))
 
   const create = async () => { location.hash = `#/p/${await newProject()}` }
@@ -27,7 +29,7 @@ export default function ProjectList() {
           <section key={status}>
             <h2>{status} <small>{group.length}</small></h2>
             {group.map((p) => (
-              <Card key={p.id} p={p} now={now}
+              <Card key={p.id} p={p} now={now} stash={stash}
                 sessions={sessions.filter((s) => s.projectId === p.id)}
                 photo={photos.filter((ph) => ph.projectId === p.id).at(-1)} />
             ))}
@@ -38,11 +40,13 @@ export default function ProjectList() {
   )
 }
 
-function Card({ p, sessions, photo, now }: { p: Project; sessions: Session[]; photo?: Photo; now: number }) {
+function Card({ p, sessions, photo, now, stash }: { p: Project; sessions: Session[]; photo?: Photo; now: number; stash: Yarn[] }) {
   const url = useObjectUrl(photo?.blob) ?? p.coverUrl
   const e = estimate(p, sessions, now)
   const running = sessions.some((s) => s.end === null)
   const closed = p.status === 'Done' || p.status === 'Frogged'
+  const outlooks = closed ? [] : projectYarnOutlooks(p, stash).map((o) => o.status)
+  const yarnFlag = outlooks.includes('short') ? 'Yarn likely to run out' : outlooks.includes('tight') ? 'Yarn is tight' : ''
   return (
     <a className="card project" href={`#/p/${p.id}`}>
       <div className="thumb" style={url ? { backgroundImage: `url(${url})` } : undefined} />
@@ -55,6 +59,7 @@ function Card({ p, sessions, photo, now }: { p: Project; sessions: Session[]; ph
           {!closed && (e.remainingMs === null ? ' · log time for an estimate' : ` · about ${formatDuration(e.remainingMs)} left`)}
           {p.deadline && !closed && ` · due ${new Date(p.deadline + 'T00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`}
         </span>
+        {yarnFlag && <span className={'pill ' + (yarnFlag.includes('run out') ? 'out' : 'amber')}>{yarnFlag}</span>}
       </div>
     </a>
   )
