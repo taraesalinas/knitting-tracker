@@ -135,3 +135,4 @@ button.pick:disabled { opacity: .55; }
 .cell { font-size: calc(var(--cell) * .55); }
 .savedfile > * { display: block; } .savedfile > * + * { margin-top: 4px; } .savedfile .row { display: flex; }
 button.plain { background: none; color: var(--muted); }
+.ownyarn { display: grid; grid-template-columns: 1.6fr 1fr; gap: 6px; }

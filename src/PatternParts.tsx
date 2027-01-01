@@ -299,7 +299,7 @@ export function ColorsCard({ p }: { p: Project }) {
           {yarns.length > 0 && (
             <select aria-label={`Yarn for ${c.key}`} value={c.yarn ?? ''} onChange={(e) => edit(i, { yarn: e.target.value === '' ? undefined : Number(e.target.value) })}>
               <option value="">No yarn assigned</option>
-              {yarns.map((y, j) => <option key={j} value={j}>{y.name}{y.colorway ? ` · ${y.colorway}` : ''}</option>)}
+              {yarns.map((y, j) => <option key={j} value={j}>{y.name || 'Unnamed yarn'}{y.colorway ? ` · ${y.colorway}` : ''}</option>)}
             </select>
           )}
         </div>

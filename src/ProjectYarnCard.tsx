@@ -58,8 +58,16 @@ export default function ProjectYarnCard({ p, stash }: { p: Project; stash: Yarn[
         return (
           <div className="section" key={i}>
             <div className="row">
-              <span className="grow"><strong>{y.name}</strong>{y.colorway && <span className="muted">{y.colorway}</span>}</span>
-              <button className="x" aria-label={`Remove ${y.name}`} onClick={() => mutateProject(id, (x) => { x.yarns = (x.yarns ?? []).filter((_, j) => j !== i) })}>×</button>
+              {y.stashId !== undefined
+                ? <span className="grow"><strong>{y.name}</strong>{y.colorway && <span className="muted">{y.colorway}</span>}</span>
+                : (
+                  // Yarn that is not in the stash is described here, by hand.
+                  <span className="grow ownyarn">
+                    <Field value={y.name} placeholder="Yarn name" onSave={(t) => setYarn(i, { name: t.trim() })} />
+                    <Field value={y.colorway} placeholder="Color" onSave={(t) => setYarn(i, { colorway: t.trim() })} />
+                  </span>
+                )}
+              <button className="x" aria-label={`Remove ${y.name || 'yarn'}`} onClick={() => mutateProject(id, (x) => { x.yarns = (x.yarns ?? []).filter((_, j) => j !== i) })}>×</button>
             </div>
             <div className="grid2">
               <Field label="Have for this project (yd)" type="number" value={haves[i] === undefined ? undefined : Math.round(haves[i]!)}
@@ -83,6 +91,7 @@ export default function ProjectYarnCard({ p, stash }: { p: Project; stash: Yarn[
       {stash.length > 0
         ? <button className="wide" onClick={() => setPicking(true)}>+ Choose yarn from stash</button>
         : <p className="muted">Connect Ravelry on the <a href="#/more">More</a> tab to pick from your stash.</p>}
+      <button className="wide" onClick={() => mutateProject(id, (x) => { x.yarns = [...(x.yarns ?? []), { name: '', colorway: '' }] })}>+ Add yarn that is not in my stash</button>
       {picking && (
         <Sheet title="Choose yarn" onClose={() => setPicking(false)}>
           <YarnBrowser yarns={stash} projects={projects} picked={new Set(yarns.map((y) => y.stashId).filter((x): x is number => x !== undefined))}
