@@ -130,3 +130,6 @@ ul.found { margin: 4px 0; padding-left: 20px; font-size: .9rem; font-weight: 400
 .sheetbody > * + * { margin-top: 10px; }
 button.pick { width: 100%; text-align: left; font-weight: 400; color: inherit; background: var(--card); border: 1px solid var(--line); }
 button.pick:disabled { opacity: .55; }
+.trace > * + * { margin-top: 8px; } .swatch.big { width: 36px; min-width: 36px; height: 36px; min-height: 36px; border-radius: 8px; }
+.trace select { width: auto; max-width: 60%; }
+.cell { font-size: calc(var(--cell) * .55); }

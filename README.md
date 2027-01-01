@@ -14,8 +14,11 @@ how long is left, which tools are on which project, and photos along the way.
 - **Read a pattern PDF**: with your own Claude API key saved on the More tab, pick a pattern PDF on a
   project and Claude lays out its sections, steps, repeats, colors and charts for you to review and
   apply. The PDF is sent to Anthropic; each read is charged to your API account. Check the result
-  against the pattern, charts especially. A single chart can also be read on its own from a close-up
-  picture, in the section's chart editor.
+  against the pattern, charts especially.
+- **Trace a colorwork chart from a picture**: in a section's chart editor, pick a screenshot of the
+  chart. The app finds the grid, counts stitches and rows, and takes each square's printed color, on
+  the device with no AI. You say which project color each chart color is. Small symbol charts (cables)
+  can be read with Claude instead.
 - **Colors**: name the colors a pattern calls for (MC, CC1…), pick how each looks and which yarn it is,
   and tag steps and chart squares with them.
 - **Timer and time log**: time a knitting session or add minutes by hand.

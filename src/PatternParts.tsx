@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { mutateProject, uid, type Chart, type ColorKey, type Project, type Section } from './db'
 import { Field, num } from './hooks'
+import { detectGrid, matchColors, pixelsOf, traceGrid, type Grid, type Pixels, type Traced } from './chartImage'
 import { shrinkImage } from './image'
 import { loadClaudeKey, PatternReadError, readChart, toChart } from './patternReader'
 import { blankChart, chartLine, normalizeSection, position, resizeChart, SYMBOLS } from './pattern'
@@ -29,9 +30,11 @@ export function Swatches({ all, selected, onToggle }: { all: ColorKey[]; selecte
 
 export function ChartGrid({ chart, colors, current, onCell }: { chart: Chart; colors: ColorKey[]; current?: number; onCell?: (line: number, col: number) => void }) {
   const byKey = new Map(colors.map((c) => [c.key, c]))
+  // Wide charts use smaller squares; when editing they stay big enough to tap.
+  const size = onCell ? (chart.cols > 30 ? 20 : 26) : chart.cols > 40 ? 11 : chart.cols > 24 ? 16 : 26
   return (
     <div className="chartwrap">
-      <div className="chart" role="grid" style={{ gridTemplateColumns: `repeat(${chart.cols}, var(--cell)) auto` }}>
+      <div className="chart" role="grid" style={{ gridTemplateColumns: `repeat(${chart.cols}, var(--cell)) auto`, ['--cell' as string]: `${size}px` }}>
         {chart.cells.map((line, i) => {
           const rowNo = chart.cells.length - i
           const dim = current !== undefined && current !== i
@@ -85,6 +88,49 @@ export function SectionPattern({ p, s }: { p: Project; s: Section }) {
   const [reading, setReading] = useState('')
   const [readNote, setReadNote] = useState<{ bad: boolean; lines: string[] } | null>(null)
   const apiKey = loadClaudeKey()
+  // Measuring a chart from a picture: the pixels and grid found, the squares read, and which color each one is.
+  const picture = useRef<{ pixels: Pixels; grid: Grid } | null>(null)
+  const [traced, setTraced] = useState<{ t: Traced; keys: string[] } | null>(null)
+  const [traceError, setTraceError] = useState('')
+  const show = (t: Traced) => setTraced({ t, keys: matchColors(t.palette.map((c) => c.hex), colors) })
+  const traceFromPicture = async (file?: File) => {
+    if (!file) return
+    setTraceError(''); setTraced(null)
+    try {
+      const pixels = await pixelsOf(file)
+      const grid = detectGrid(pixels)
+      if (!grid) { setTraceError('No chart grid stood out in that picture. Crop it closer to the chart, keep it straight, and try again.'); return }
+      picture.current = { pixels, grid }
+      show(traceGrid(pixels, grid))
+    } catch { setTraceError('That picture could not be opened.') }
+  }
+  const resize = (cols: number, rows: number) => {
+    if (!picture.current || !(cols >= 1 && rows >= 1 && cols <= 200 && rows <= 200)) return
+    picture.current.grid = { ...picture.current.grid, cols, rows }
+    show(traceGrid(picture.current.pixels, picture.current.grid))
+  }
+  const useTraced = async () => {
+    if (!traced) return
+    if (s.chart && !confirm('Replace the chart in this section with this one?')) return
+    const { t, keys } = traced
+    await mutateProject(p.id!, (x) => {
+      const sec = x.sections.find((y) => y.id === s.id)
+      if (!sec) return
+      const list = [...(x.colors ?? [])]
+      const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
+      const final = keys.map((k, i) => {
+        if (k && list.some((c) => c.key === k)) return k
+        const key = letters.find((l) => !list.some((c) => c.key === l)) ?? `C${list.length + 1}`
+        list.push({ key, name: 'From chart', hex: t.palette[i].hex })
+        return key
+      })
+      x.colors = list
+      sec.chart = { cols: t.cols, cells: t.cells.map((line) => line.map((i) => final[i])) }
+      if (!sec.steps?.length && sec.rows === 0) sec.rows = t.rows
+      normalizeSection(sec)
+    })
+    picture.current = null; setTraced(null)
+  }
   const readFromPicture = async (file?: File) => {
     if (!file) return
     if (s.chart && !confirm('Replace the chart in this section with the one in the picture?')) return
@@ -151,15 +197,48 @@ export function SectionPattern({ p, s }: { p: Project; s: Section }) {
       </div>
 
       <h4>Chart</h4>
+      {traced ? (
+        <div className="trace">
+          <p><b>Found a chart {traced.t.cols} stitches wide and {traced.t.rows} rows tall, in {traced.t.palette.length} color{traced.t.palette.length === 1 ? '' : 's'}.</b></p>
+          <ChartGrid chart={{ cols: traced.t.cols, cells: traced.t.cells.map((line) => line.map((i) => `#${i}`)) }} colors={traced.t.palette.map((c, i) => ({ key: `#${i}`, name: '', hex: c.hex }))} />
+          <div className="row">
+            <Field className="mins" type="number" label="Stitches" value={traced.t.cols} onSave={(v) => resize(Math.round(num(v) ?? 0), traced.t.rows)} />
+            <Field className="mins" type="number" label="Rows" value={traced.t.rows} onSave={(v) => resize(traced.t.cols, Math.round(num(v) ?? 0))} />
+            <span className="grow muted">Correct these if the count is off; the chart is measured again.</span>
+          </div>
+          <p className="muted">Say which of the project's colors each chart color is. Ones left as “New color” are added to the project.</p>
+          {traced.t.palette.map((c, i) => (
+            <div className="row" key={i}>
+              <span className="swatch big" style={{ background: c.hex }} />
+              <span className="muted grow">{c.count} squares</span>
+              <select aria-label={`Chart color ${i + 1}`} value={traced.keys[i]} onChange={(e) => setTraced({ ...traced, keys: traced.keys.map((k, j) => (j === i ? e.target.value : k)) })}>
+                <option value="">New color</option>
+                {colors.map((k) => <option key={k.key} value={k.key}>{k.key}{k.name ? ` · ${k.name}` : ''}</option>)}
+              </select>
+            </div>
+          ))}
+          <button className="primary wide" onClick={useTraced}>Use this chart</button>
+          <button className="danger" onClick={() => { picture.current = null; setTraced(null) }}>Discard</button>
+        </div>
+      ) : (
+        <>
+          <label className="button wide">
+            Trace colorwork chart from a picture
+            <input type="file" accept="image/*" hidden onChange={(e) => { traceFromPicture(e.target.files?.[0]); e.target.value = '' }} />
+          </label>
+          <p className="muted">For colorwork charts of any size. The app measures the grid and takes each square's printed color, on your device, with no AI and no cost. Use a straight screenshot of the chart.</p>
+          {traceError && <p role="alert" className="verdict bad">{traceError}</p>}
+        </>
+      )}
       {reading ? <p role="status">{reading}<br /><span className="muted">Keep the app open.</span></p> : apiKey ? (
         <>
           <label className="button wide">
-            Read chart from a picture
+            Read chart with Claude instead
             <input type="file" accept="image/*" hidden onChange={(e) => { readFromPicture(e.target.files?.[0]); e.target.value = '' }} />
           </label>
-          <p className="muted">Use a screenshot or photo of just this chart, cropped close and including its color key. The picture is sent to Anthropic.</p>
+          <p className="muted">For small charts with stitch symbols, such as cables. Crop close and include the key. The picture is sent to Anthropic.</p>
         </>
-      ) : <p className="muted">Add a Claude API key on the <a href="#/more">More</a> tab to read a chart from a picture.</p>}
+      ) : null}
       {readNote && <div role={readNote.bad ? 'alert' : 'status'} className={'verdict ' + (readNote.bad ? 'bad' : 'warn')}><ul className="found">{readNote.lines.map((l, i) => <li key={i}>{l}</li>)}</ul></div>}
       {s.chart ? (
         <>
