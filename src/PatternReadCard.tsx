@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, mutateProject, ravelryDownloadUrl, type Project } from './db'
+import { db, mutateProject, ravelryDownloadUrl, type Pattern, type Project } from './db'
+import Sheet from './Sheet'
+import { PatternBrowser } from './Patterns'
 import { applyPattern, loadClaudeKey, PatternReadError, readPattern, saveClaudeKey, toProjectParts, type ReadResult } from './patternReader'
 
 /** Read a pattern PDF with Claude, show what it found, and apply it to the project on confirmation. */
@@ -12,11 +14,23 @@ export default function PatternReadCard({ p }: { p: Project }) {
   const [picked, setPicked] = useState<File | null>(null)
   const [size, setSize] = useState('')
   const key = loadClaudeKey()
-  // The PDFs of this project's pattern in the Ravelry library, when it came from there.
-  const files = useLiveQuery(async () => (p.patternUrl
-    ? (await db.patterns.where('source').equals('library').toArray()).filter((x) => x.url === p.patternUrl).flatMap((x) => x.files ?? [])
-    : []), [p.patternUrl]) ?? []
-
+  // The PDFs of this project's pattern in the Ravelry library: matched by its Ravelry link, or failing that by name.
+  const library = useLiveQuery(() => db.patterns.where('source').equals('library').toArray()) ?? []
+  const name = p.pattern.trim().toLowerCase()
+  const linked = library.filter((x) => (p.patternUrl ? x.url === p.patternUrl : !!name && (x.title.toLowerCase() === name || name.startsWith(x.title.toLowerCase() + ' by '))))
+  const files = linked.flatMap((x) => x.files ?? [])
+  const anyFiles = library.some((x) => x.files?.length)
+  const [linking, setLinking] = useState(false)
+  const link = (x: Pattern) => {
+    setLinking(false)
+    return mutateProject(p.id!, (y) => {
+      y.patternUrl = x.url
+      if (!y.pattern) y.pattern = [x.title, x.author && `by ${x.author}`].filter(Boolean).join(' ')
+      y.coverUrl ??= x.imageUrl
+      y.patternYardsMin ??= x.yardsMin
+      y.patternYardsMax ??= x.yardsMax
+    })
+  }
   const pick = (file?: File) => {
     if (!file) return
     setError(''); setResult(null); setSize(p.size); setPicked(file)
@@ -87,6 +101,17 @@ export default function PatternReadCard({ p }: { p: Project }) {
               {files.map((f) => <a key={f.id} className="button small" href={ravelryDownloadUrl(f)} target="_blank" rel="noreferrer">Download {f.filename}</a>)}
             </div>
           )}
+          {files.length === 0 && library.length > 0 && (
+            <div className="getpdf">
+              <p className="muted">{!anyFiles
+                ? 'To get a download button for this pattern\'s PDF, tap Sync from Ravelry on the More tab, on a device connected to Ravelry.'
+                : linked.length
+                  ? 'Ravelry has no PDF attached to this pattern in your library.'
+                  : 'This project is not linked to a pattern in your Ravelry library, so there is no download button.'}</p>
+              {anyFiles && !linked.length && <button className="small" onClick={() => setLinking(true)}>Link a Ravelry pattern</button>}
+            </div>
+          )}
+          {linking && <Sheet title="Link a pattern" onClose={() => setLinking(false)}><PatternBrowser patterns={library} onPick={link} /></Sheet>}
           <label className="button wide">
             Choose pattern PDF
             <input type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
