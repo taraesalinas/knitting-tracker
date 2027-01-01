@@ -6,19 +6,19 @@ export const COLOR_FAMILIES = ['Red', 'Pink', 'Orange', 'Yellow', 'Green', 'Blue
 
 const COLOR_WORDS: [string, RegExp][] = [
   ['Multicolored', /multi|variegat|rainbow|speckle|confetti|tweed|marl|ombre|gradient|stripe/],
-  ['Blue-green', /teal|turquoise|aqua|seafoam|sea ?glass|peacock|lagoon|spruce|cyan|\\bpool\\b|mermaid/],
+  ['Blue-green', /teal|turquoise|aqua|seafoam|sea ?glass|peacock|lagoon|spruce|cyan|\bpool\b|mermaid/],
   ['Pink', /pink|rose|blush|fuchsia|magenta|coral|peony|salmon|flamingo|carnation|raspberry|cotton candy|blossom/],
   ['Purple', /purple|violet|plum|mulberry|lavender|lilac|aubergine|eggplant|grape|mauve|amethyst|orchid|iris|huckleberry|pansy|twilight/],
   ['Red', /\bred\b|scarlet|crimson|burgundy|wine|cherry|ruby|garnet|maroon|brick|cranberry|claret|poppy|tomato|merlot|sangria|currant|salsa/],
   ['Orange', /orange|rust|pumpkin|terracotta|copper|tangerine|apricot|amber|persimmon|paprika|peach/],
   ['Yellow', /yellow|gold|mustard|lemon|honey|butter|saffron|ochre|sunflower|maize|straw|cornmeal|tu?rmeric/],
   ['Green', /green|olive|sage|moss|forest|emerald|mint|fern|pine|lime|jade|pistachio|basil|ivy|loden|celadon|salvia|peapod|ficus|serpent/],
-  ['Blue', /blue|navy|indigo|denim|cobalt|sky|azure|sapphire|ocean|marine|midnight|cornflower|periwinkle|lapis|ciel|baltic|poseidon|\\bsurf\\b|\\bsea\\b|abyss/],
+  ['Blue', /blue|navy|indigo|denim|cobalt|sky|azure|sapphire|ocean|marine|midnight|cornflower|periwinkle|lapis|ciel|baltic|poseidon|\bsurf\b|\bsea\b|abyss/],
   ['Brown', /brown|chocolate|mocha|coffee|espresso|walnut|chestnut|caramel|cinnamon|cocoa|toffee|tobacco|sienna|umber|bark|hazel/],
-  ['Gray', /gr[ae]y|charcoal|silver|slate|pewter|ash|smoke|graphite|steel|stone|fog|flannel|\\bmist\\b|marble|pumice|platinum|storm/],
+  ['Gray', /gr[ae]y|charcoal|silver|slate|pewter|ash|smoke|graphite|steel|stone|fog|flannel|\bmist\b|marble|pumice|platinum|storm/],
   ['Black', /black|ebony|onyx|\bjet\b|\bcoal\b|raven/],
   ['White', /white|snow|\bmilk\b|chalk|optic/],
-  ['Natural', /natural|cream|ecru|ivory|oatmeal|undyed|beige|sand|linen|wheat|parchment|bone|vanilla|camel|tan\b|fawn|taupe|champagne|crème|creme|oyster|\\bbare\\b|\\bfaun\\b/],
+  ['Natural', /natural|cream|ecru|ivory|oatmeal|undyed|beige|sand|linen|wheat|parchment|bone|vanilla|camel|tan\b|fawn|taupe|champagne|crème|creme|oyster|\bbare\b|\bfaun\b/],
 ]
 
 /** Ravelry's color family when the entry has one; otherwise a guess from the colorway name. */
