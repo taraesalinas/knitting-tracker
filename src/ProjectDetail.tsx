@@ -4,12 +4,14 @@ import { db, deleteProject, mutateProject, saveProject, startTimer, stopTimers, 
 import { estimate, formatClock, formatDuration } from './estimate'
 import { Field, num, useNow, useObjectUrl } from './hooks'
 import { shrinkImage } from './image'
+import { amount } from './Yarn'
 
 export default function ProjectDetail({ id }: { id: number }) {
   const p = useLiveQuery(() => db.projects.get(id).then((x) => x ?? null), [id])
   const sessions = useLiveQuery(() => db.sessions.where('projectId').equals(id).toArray(), [id]) ?? []
   const photos = useLiveQuery(() => db.photos.where('projectId').equals(id).toArray(), [id]) ?? []
   const tools = useLiveQuery(() => db.tools.toArray()) ?? []
+  const stash = useLiveQuery(() => db.yarns.toArray()) ?? []
   const running = sessions.find((s) => s.end === null)
   const now = useNow(!!running)
   const [minutes, setMinutes] = useState('')
@@ -146,8 +148,36 @@ export default function ProjectDetail({ id }: { id: number }) {
       </div>
 
       <div className="card">
+        <h3>Yarn</h3>
+        {(p.yarns ?? []).map((y, i) => {
+          const inStash = stash.find((s) => s.id === y.stashId)
+          return (
+            <div className="row" key={i}>
+              <span className="grow">
+                {y.name}{y.colorway && <span className="muted"> · {y.colorway}</span>}
+                {inStash && amount(inStash) && <span className="muted"> · {amount(inStash)} left in stash</span>}
+              </span>
+              <button className="x" aria-label={`Remove ${y.name}`} onClick={() => mutateProject(id, (x) => { x.yarns = (x.yarns ?? []).filter((_, j) => j !== i) })}>×</button>
+            </div>
+          )
+        })}
+        {!(p.yarns ?? []).length && <p className="muted">No yarn assigned.</p>}
+        {stash.length > 0 ? (
+          <select value="" aria-label="Add yarn from stash" onChange={(ev) => {
+            const y = stash.find((s) => s.id === Number(ev.target.value))
+            if (y) mutateProject(id, (x) => { x.yarns = [...(x.yarns ?? []), { stashId: y.id, name: y.name, colorway: y.colorway }] })
+          }}>
+            <option value="">+ Use yarn from stash…</option>
+            {[...stash].filter((s) => s.status === 'In stash' && !(p.yarns ?? []).some((y) => y.stashId === s.id)).sort((a, b) => a.name.localeCompare(b.name))
+              .map((s) => <option key={s.id} value={s.id}>{s.name}{s.colorway ? ` · ${s.colorway}` : ''}</option>)}
+          </select>
+        ) : <p className="muted">Connect Ravelry on the <a href="#/more">More</a> tab to pick from your stash.</p>}
+      </div>
+
+      <div className="card">
         <h3>Photos</h3>
         <div className="photos">
+          {p.coverUrl && !photos.length && <a className="photo" aria-label="Photo from Ravelry" href={p.coverUrl} target="_blank" rel="noreferrer" style={{ backgroundImage: `url(${p.coverUrl})` }} />}
           {photos.map((ph) => <Thumb key={ph.id} photo={ph} onOpen={() => setViewing(ph)} />)}
           <label className="addphoto">
             + Photo
@@ -159,6 +189,8 @@ export default function ProjectDetail({ id }: { id: number }) {
       <div className="card">
         <h3>Details</h3>
         <Field label="Pattern" value={p.pattern} onSave={(v) => save({ pattern: v })} />
+        {p.patternUrl && <a className="button small" href={p.patternUrl} target="_blank" rel="noreferrer">Open pattern on Ravelry</a>}
+        <Field label="Needles" value={p.needles} placeholder="e.g. US 7 - 4.5 mm" onSave={(v) => save({ needles: v })} />
         <div className="grid2">
           <Field label="For" value={p.recipient} onSave={(v) => save({ recipient: v })} />
           <Field label="Needed by" type="date" value={p.deadline} onSave={(v) => save({ deadline: v })} />

@@ -37,6 +37,45 @@ export interface Project {
   steps: Step[]
   createdAt: number
   updatedAt: number
+  /** Set on projects imported from Ravelry. */
+  ravelryId?: number
+  coverUrl?: string
+  patternUrl?: string
+  needles?: string
+  yarns?: ProjectYarn[]
+}
+
+/** Yarn used on a project; `stashId` points at a stash entry when there is one. */
+export interface ProjectYarn {
+  stashId?: number
+  name: string
+  colorway: string
+}
+
+/** A pattern from the Ravelry library or queue. */
+export interface Pattern {
+  key: string
+  source: 'library' | 'queue'
+  patternId?: number
+  title: string
+  author: string
+  imageUrl?: string
+  url: string
+}
+
+/** A stash entry from Ravelry. */
+export interface Yarn {
+  id: number
+  name: string
+  colorway: string
+  dyeLot: string
+  location: string
+  status: string
+  skeins?: number
+  yards?: number
+  grams?: number
+  imageUrl?: string
+  url: string
 }
 
 export interface Session {
@@ -70,6 +109,8 @@ class KnitDB extends Dexie {
   sessions!: Table<Session, number>
   photos!: Table<Photo, number>
   tools!: Table<Tool, number>
+  patterns!: Table<Pattern, string>
+  yarns!: Table<Yarn, number>
   constructor() {
     super('knitting-tracker')
     this.version(1).stores({
@@ -78,6 +119,11 @@ class KnitDB extends Dexie {
       photos: '++id, projectId',
       tools: '++id, projectId',
     })
+    this.version(2).stores({
+      projects: '++id, status, ravelryId',
+      patterns: 'key, source',
+      yarns: 'id',
+    })
   }
 }
 
@@ -85,13 +131,17 @@ export const db = new KnitDB()
 
 export const uid = () => crypto.randomUUID()
 
-export async function newProject(): Promise<number> {
+export function blankProject(): Project {
   const now = Date.now()
-  return db.projects.add({
+  return {
     name: 'New project', pattern: '', status: 'In progress', recipient: '', deadline: '',
     size: '', gauge: '', stoppedAt: '', notes: '', sections: [], steps: [],
     createdAt: now, updatedAt: now,
-  })
+  }
+}
+
+export function newProject(from: Partial<Project> = {}): Promise<number> {
+  return db.projects.add({ ...blankProject(), ...from })
 }
 
 export function saveProject(id: number, changes: Partial<Project>) {

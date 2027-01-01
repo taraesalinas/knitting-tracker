@@ -39,7 +39,7 @@ export default function ProjectList() {
 }
 
 function Card({ p, sessions, photo, now }: { p: Project; sessions: Session[]; photo?: Photo; now: number }) {
-  const url = useObjectUrl(photo?.blob)
+  const url = useObjectUrl(photo?.blob) ?? p.coverUrl
   const e = estimate(p, sessions, now)
   const running = sessions.some((s) => s.end === null)
   const closed = p.status === 'Done' || p.status === 'Frogged'
