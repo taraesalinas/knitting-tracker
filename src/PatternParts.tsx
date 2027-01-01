@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { mutateProject, uid, type Chart, type ColorKey, type Project, type Section } from './db'
 import { Field, num } from './hooks'
+import { shrinkImage } from './image'
+import { loadClaudeKey, PatternReadError, readChart, toChart } from './patternReader'
 import { blankChart, chartLine, normalizeSection, position, resizeChart, SYMBOLS } from './pattern'
 
 const textOn = (hex: string) => {
@@ -80,6 +82,34 @@ const toggle = (list: string[] | undefined, key: string) => (list?.includes(key)
 export function SectionPattern({ p, s }: { p: Project; s: Section }) {
   const colors = p.colors ?? []
   const [brush, setBrush] = useState('')
+  const [reading, setReading] = useState('')
+  const [readNote, setReadNote] = useState<{ bad: boolean; lines: string[] } | null>(null)
+  const apiKey = loadClaudeKey()
+  const readFromPicture = async (file?: File) => {
+    if (!file) return
+    if (s.chart && !confirm('Replace the chart in this section with the one in the picture?')) return
+    setReadNote(null); setReading('Sending the picture…')
+    try {
+      const { chart: read, costUsd } = await readChart(await shrinkImage(file, 2400), colors, `${s.name} chart`, apiKey, (n) => setReading(`Reading the chart… ${n.toLocaleString()} characters so far`))
+      const { chart, newColors } = toChart(read, colors)
+      if (!chart) throw new PatternReadError('No chart could be read from that picture.')
+      const ragged = read.lines.some((l) => l.length !== chart.cols) || (read.columns > 0 && read.columns !== chart.cols) || (read.rows > 0 && read.rows !== chart.cells.length)
+      await mutateProject(p.id!, (x) => {
+        const sec = x.sections.find((y) => y.id === s.id)
+        if (!sec) return
+        sec.chart = chart
+        x.colors = [...(x.colors ?? []), ...newColors.filter((c) => !(x.colors ?? []).some((k) => k.key === c.key))]
+      })
+      setReadNote({ bad: false, lines: [
+        `Read a chart ${chart.cols} stitches wide and ${chart.cells.length} rows tall for about $${costUsd.toFixed(2)}. Check it against the pattern and tap squares to fix any that are wrong.`,
+        ...(newColors.length ? [`Added color${newColors.length === 1 ? '' : 's'}: ${newColors.map((c) => c.key).join(', ')}.`] : []),
+        ...(ragged ? ['The rows did not all come back the same width, so some squares are probably shifted. A closer, straighter picture usually fixes that.'] : []),
+        ...read.warnings,
+      ] })
+    } catch (e) {
+      setReadNote({ bad: true, lines: [e instanceof PatternReadError ? e.message : `Could not read the chart: ${e instanceof Error ? e.message : String(e)}`] })
+    } finally { setReading('') }
+  }
   const edit = (fn: (sec: Section) => void) => mutateProject(p.id!, (x) => {
     const sec = x.sections.find((y) => y.id === s.id)
     if (sec) { fn(sec); normalizeSection(sec) }
@@ -121,6 +151,16 @@ export function SectionPattern({ p, s }: { p: Project; s: Section }) {
       </div>
 
       <h4>Chart</h4>
+      {reading ? <p role="status">{reading}<br /><span className="muted">Keep the app open.</span></p> : apiKey ? (
+        <>
+          <label className="button wide">
+            Read chart from a picture
+            <input type="file" accept="image/*" hidden onChange={(e) => { readFromPicture(e.target.files?.[0]); e.target.value = '' }} />
+          </label>
+          <p className="muted">Use a screenshot or photo of just this chart, cropped close and including its color key. The picture is sent to Anthropic.</p>
+        </>
+      ) : <p className="muted">Add a Claude API key on the <a href="#/more">More</a> tab to read a chart from a picture.</p>}
+      {readNote && <div role={readNote.bad ? 'alert' : 'status'} className={'verdict ' + (readNote.bad ? 'bad' : 'warn')}><ul className="found">{readNote.lines.map((l, i) => <li key={i}>{l}</li>)}</ul></div>}
       {s.chart ? (
         <>
           <div className="chips brushes">

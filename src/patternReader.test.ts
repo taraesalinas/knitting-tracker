@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { blankProject, type Project } from './db'
-import { applyPattern, toProjectParts, type PatternRead } from './patternReader'
+import { applyPattern, toChart, toProjectParts, type PatternRead } from './patternReader'
 
 const read: PatternRead = {
   name: 'Harbor Hat', designer: 'A. Knitter', size_used: 'Adult M', gauge: '22 sts = 4 in', needles: 'US 6', yardage: 180,
@@ -37,5 +37,21 @@ describe('reading a pattern into a project', () => {
     expect(p).toMatchObject({ pattern: 'Harbor Hat by A. Knitter', size: 'Adult L', gauge: '22 sts = 4 in', needles: 'US 6', yardsNeeded: 180 })
     expect(p.steps.map((s) => [s.name, s.minutes])).toEqual([['Weave in ends', 15], ['Block', undefined]])
     expect(p.sections).toHaveLength(3)
+  })
+})
+
+describe('reading a chart from a picture', () => {
+  const existing = [{ key: 'MC', name: 'Navy', hex: '#1f2a44' }]
+  it('uses existing color keys, adds new ones that are used, and squares off the grid', () => {
+    const { chart, newColors } = toChart({
+      columns: 3, rows: 2, warnings: [],
+      lines: [['MC', 'CC1', 'MC'], ['CC1', ' MC ']],
+      colors: [{ key: 'MC', name: 'Navy', hex: '#000000' }, { key: 'CC1', name: 'Cream', hex: '#F2EAD8' }, { key: 'CC2', name: 'Unused', hex: '#ff0000' }],
+    }, existing)
+    expect(chart).toEqual({ cols: 3, cells: [['MC', 'CC1', 'MC'], ['CC1', 'MC', '']] })
+    expect(newColors).toEqual([{ key: 'CC1', name: 'Cream', hex: '#f2ead8' }])
+  })
+  it('returns no chart when nothing was read', () => {
+    expect(toChart({ columns: 0, rows: 0, lines: [], colors: [], warnings: [] }, existing).chart).toBeUndefined()
   })
 })

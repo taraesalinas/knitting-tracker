@@ -1,4 +1,4 @@
-import { uid, type ColorKey, type Project, type Section, type Step } from './db'
+import { uid, type Chart, type ColorKey, type Project, type Section, type Step } from './db'
 import { normalizeSection, SYMBOLS } from './pattern'
 
 const KEY = 'claude-api-key'
@@ -95,21 +95,24 @@ export interface ReadResult { pattern: PatternRead; costUsd: number }
 
 export class PatternReadError extends Error {}
 
-/** Send a pattern PDF to Claude and get back its layout. `onProgress` receives the characters written so far. */
-export async function readPattern(pdf: Blob, size: string, apiKey: string, onProgress: (chars: number) => void = () => {}): Promise<ReadResult> {
-  if (pdf.size > 30 * 1024 * 1024) throw new PatternReadError('That PDF is over 30 MB, which is more than can be sent in one go.')
-  const data = await new Promise<string>((resolve, reject) => {
-    const r = new FileReader()
-    r.onload = () => resolve((r.result as string).split(',')[1] ?? '')
-    r.onerror = () => reject(r.error)
-    r.readAsDataURL(pdf)
-  })
+const toBase64 = (b: Blob) => new Promise<string>((resolve, reject) => {
+  const r = new FileReader()
+  r.onload = () => resolve((r.result as string).split(',')[1] ?? '')
+  r.onerror = () => reject(r.error)
+  r.readAsDataURL(b)
+})
+
+type Source = { kind: 'pdf' | 'image'; blob: Blob }
+
+/** One request to Claude with a file and instructions, answered as JSON matching `schema`. */
+async function ask<T>(source: Source, text: string, schema: Record<string, unknown>, apiKey: string, onProgress: (chars: number) => void): Promise<{ value: T; costUsd: number }> {
   // Loaded on demand so the app itself stays small. After an app update the old file is gone until the app is reopened.
   const loaded = await Promise.all([import('@anthropic-ai/sdk'), import('@anthropic-ai/sdk/helpers/json-schema')]).catch(() => null)
   if (!loaded) throw new PatternReadError('The app was updated since you opened it, or you are offline. Close the app fully, reopen it, and try again.')
   const [{ default: Anthropic }, { jsonSchemaOutputFormat }] = loaded
   // Phones drop long requests when the screen sleeps, so keep it awake while reading.
   const wake = await (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').catch(() => undefined)
+  const data = await toBase64(source.blob)
   // The key belongs to the person using the app and stays in their browser, so calling from the page is intended.
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true })
   try {
@@ -119,25 +122,27 @@ export async function readPattern(pdf: Blob, size: string, apiKey: string, onPro
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       thinking: { type: 'adaptive' },
-      output_config: { effort: 'high', format: jsonSchemaOutputFormat(SCHEMA) },
+      output_config: { effort: 'high', format: jsonSchemaOutputFormat(schema as Parameters<typeof jsonSchemaOutputFormat>[0]) },
       messages: [{
         role: 'user',
         content: [
-          { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data } },
-          { type: 'text', text: instructions(size.trim()) },
+          source.kind === 'pdf'
+            ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data } }
+            : { type: 'image', source: { type: 'base64', media_type: source.blob.type === 'image/png' ? 'image/png' : 'image/jpeg', data } },
+          { type: 'text', text },
         ],
       }],
     })
     let chars = 0
     stream.on('text', (delta) => { chars += delta.length; onProgress(chars) })
     const message = await stream.finalMessage()
-    if (message.stop_reason === 'max_tokens') throw new PatternReadError('The pattern was too long to lay out in one pass. Try a PDF with only the instruction pages.')
+    if (message.stop_reason === 'max_tokens') throw new PatternReadError('There was too much to lay out in one pass. Try a file with only the pages or chart you need.')
     if (message.stop_reason === 'refusal') throw new PatternReadError('Claude declined to read this file.')
-    if (message.stop_reason !== 'end_turn') throw new PatternReadError('Claude could not produce a layout for this pattern. Trying again sometimes works.')
-    const text = [...message.content].reverse().find((b) => b.type === 'text')
-    if (!text || text.type !== 'text') throw new PatternReadError('Claude returned nothing for this pattern.')
+    if (message.stop_reason !== 'end_turn') throw new PatternReadError('Claude could not produce a layout for this. Trying again sometimes works.')
+    const block = [...message.content].reverse().find((b) => b.type === 'text')
+    if (!block || block.type !== 'text') throw new PatternReadError('Claude returned nothing for this.')
     const costUsd = (message.usage.input_tokens * PRICE.input + message.usage.output_tokens * PRICE.output) / 1e6
-    return { pattern: JSON.parse(text.text) as PatternRead, costUsd }
+    return { value: JSON.parse(block.text) as T, costUsd }
   } catch (e) {
     if (e instanceof PatternReadError) throw e
     if (e instanceof Anthropic.AuthenticationError) throw new PatternReadError('The Claude API key was not accepted. Check it on the More tab.')
@@ -151,6 +156,64 @@ export async function readPattern(pdf: Blob, size: string, apiKey: string, onPro
     throw new PatternReadError(`Unexpected problem: ${e instanceof Error ? e.message : String(e)}`)
   } finally {
     wake?.release().catch(() => {})
+  }
+}
+
+/** Send a pattern PDF to Claude and get back its layout. `onProgress` receives the characters written so far. */
+export async function readPattern(pdf: Blob, size: string, apiKey: string, onProgress: (chars: number) => void = () => {}): Promise<ReadResult> {
+  if (pdf.size > 30 * 1024 * 1024) throw new PatternReadError('That PDF is over 30 MB, which is more than can be sent in one go.')
+  const { value, costUsd } = await ask<PatternRead>({ kind: 'pdf', blob: pdf }, instructions(size.trim()), SCHEMA, apiKey, onProgress)
+  return { pattern: value, costUsd }
+}
+
+// ---- Reading one chart from a close-up picture ----
+
+const CHART_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['columns', 'rows', 'lines', 'colors', 'warnings'],
+  properties: {
+    columns: { ...int, description: 'Stitches across the chart, counted from the grid and its column numbers.' },
+    rows: { ...int, description: 'Rows in the chart, counted from the grid and its row numbers.' },
+    lines: { type: 'array', description: 'Every line of the chart as drawn, top line first, each line left to right and exactly `columns` long.', items: { type: 'array', items: str } },
+    colors: {
+      type: 'array',
+      description: 'Every color that appears in the chart, each with the key used in `lines`.',
+      items: { type: 'object', additionalProperties: false, required: ['key', 'name', 'hex'], properties: { key: str, name: str, hex: { ...str, description: 'The #rrggbb of the squares as printed.' } } },
+    },
+    warnings: { type: 'array', items: str },
+  },
+} as const
+
+export interface ChartRead { columns: number; rows: number; lines: string[][]; colors: { key: string; name: string; hex: string }[]; warnings: string[] }
+
+const chartInstructions = (colors: ColorKey[], hint: string) => `This picture is a knitting chart from a pattern I own${hint ? ` (${hint})` : ''}. Transcribe it square by square so an app can show me the row I am on.
+
+- First count the columns and rows from the grid lines and any numbers along the edges, and report them. Every line you return must have exactly that many squares.
+- Work one row at a time, from the top line down, each line left to right. Count squares against the grid; do not estimate runs of the same color by eye.
+- A square is a color key for colorwork, or one of these stitch symbols: ${SYMBOLS.map((y) => `"${y.s}" (${y.name})`).join(', ')}, or "" for a plain or empty square.
+${colors.length
+    ? `- These colors are already set up for the project: ${colors.map((c) => `${c.key} = ${c.name} (${c.hex})`).join('; ')}. Use those keys where the chart's colors match them, going by the chart's own key or legend if it has one. Add a new key only for a color that matches none of them.`
+    : '- Name the colors with the keys the chart\'s legend uses (MC, CC1, A, B…), or MC, CC1, CC2 if it has none.'}
+- List every color used in colors, with its key and the hex of the printed square.
+- If part of the chart is cut off, blurred or too small to read, say exactly which rows or columns in warnings.`
+
+/** Read one chart from a close-up picture of it. */
+export async function readChart(image: Blob, colors: ColorKey[], hint: string, apiKey: string, onProgress: (chars: number) => void = () => {}): Promise<{ chart: ChartRead; costUsd: number }> {
+  const { value, costUsd } = await ask<ChartRead>({ kind: 'image', blob: image }, chartInstructions(colors, hint.trim()), CHART_SCHEMA, apiKey, onProgress)
+  return { chart: value, costUsd }
+}
+
+/** Turn a chart read into the section's chart, plus any colors the project does not have yet. */
+export function toChart(r: ChartRead, existing: ColorKey[]): { chart: Chart | undefined; newColors: ColorKey[] } {
+  const have = new Set(existing.map((c) => c.key))
+  const newColors = r.colors.filter((c) => c.key.trim() && !have.has(c.key.trim())).map((c) => ({ key: c.key.trim(), name: c.name, hex: hexOk(c.hex) ? c.hex.toLowerCase() : '#bbbbbb' }))
+  const allowed = new Set(['', ...have, ...newColors.map((c) => c.key), ...SYMBOLS.map((y) => y.s)])
+  const width = Math.max(0, ...r.lines.map((l) => l.length))
+  const used = new Set(r.lines.flat().map((x) => x.trim()))
+  return {
+    chart: width ? { cols: width, cells: r.lines.map((l) => Array.from({ length: width }, (_, i) => (allowed.has((l[i] ?? '').trim()) ? (l[i] ?? '').trim() : ''))) } : undefined,
+    newColors: newColors.filter((c) => used.has(c.key)),
   }
 }
 
