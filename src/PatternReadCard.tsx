@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, mutateProject, ravelryDownloadUrl, type Project } from './db'
-import { Field } from './hooks'
 import { applyPattern, loadClaudeKey, PatternReadError, readPattern, saveClaudeKey, toProjectParts, type ReadResult } from './patternReader'
 
 /** Read a pattern PDF with Claude, show what it found, and apply it to the project on confirmation. */
@@ -9,17 +8,26 @@ export default function PatternReadCard({ p }: { p: Project }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [result, setResult] = useState<ReadResult | null>(null)
+  // The PDF that has been picked, held while the app asks which size to read for.
+  const [picked, setPicked] = useState<File | null>(null)
+  const [size, setSize] = useState('')
   const key = loadClaudeKey()
   // The PDFs of this project's pattern in the Ravelry library, when it came from there.
   const files = useLiveQuery(async () => (p.patternUrl
     ? (await db.patterns.where('source').equals('library').toArray()).filter((x) => x.url === p.patternUrl).flatMap((x) => x.files ?? [])
     : []), [p.patternUrl]) ?? []
 
-  const read = async (file?: File) => {
+  const pick = (file?: File) => {
     if (!file) return
-    setError(''); setResult(null); setBusy('Sending the pattern…')
+    setError(''); setResult(null); setSize(p.size); setPicked(file)
+  }
+  const read = async () => {
+    if (!picked) return
+    const file = picked, chosen = size.trim()
+    setPicked(null); setBusy('Sending the pattern…')
     try {
-      setResult(await readPattern(file, p.size, key, (chars) => setBusy(`Laying out the pattern… ${chars.toLocaleString()} characters so far`)))
+      if (chosen !== p.size) await mutateProject(p.id!, (x) => { x.size = chosen })
+      setResult(await readPattern(file, chosen, key, (chars) => setBusy(`Laying out the pattern… ${chars.toLocaleString()} characters so far`)))
     } catch (e) {
       setError(e instanceof PatternReadError ? e.message : `Could not read the pattern: ${e instanceof Error ? e.message : String(e)}`)
     } finally { setBusy('') }
@@ -42,6 +50,16 @@ export default function PatternReadCard({ p }: { p: Project }) {
         <p className="muted">Add a Claude API key on the <a href="#/more">More</a> tab and the app can read a pattern PDF and lay out its sections, steps, colors and charts for you.</p>
       ) : busy ? (
         <p role="status">{busy}<br /><span className="muted">This can take a few minutes. Keep the app open.</span></p>
+      ) : picked ? (
+        <>
+          <p><b>{picked.name}</b></p>
+          <label className="field"><span>Which size are you making? Type it the way the pattern names it.</span>
+            <input autoFocus aria-label="Size to read for" placeholder="e.g. M, 38 in, or Adult Large" value={size} onChange={(e) => setSize(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') read() }} />
+          </label>
+          <p className="muted">{size.trim() ? `Row and stitch counts will be taken for size ${size.trim()}.` : 'Left empty, the first size in the pattern is used, which is right for a one-size pattern.'}</p>
+          <button className="primary wide" onClick={read}>Read this pattern</button>
+          <button className="danger" onClick={() => setPicked(null)}>Cancel</button>
+        </>
       ) : result && parts ? (
         <>
           <p><b>{result.pattern.name || 'Pattern'}</b>{result.pattern.designer && ` by ${result.pattern.designer}`}{result.pattern.size_used && ` · size ${result.pattern.size_used}`}</p>
@@ -62,8 +80,7 @@ export default function PatternReadCard({ p }: { p: Project }) {
         </>
       ) : (
         <>
-          <p className="muted">Pick the pattern PDF from your device. It is sent to Anthropic to be read, using your API key.</p>
-          <Field label="Size to read for, as the pattern names it (leave empty to use the first size)" value={p.size} placeholder="e.g. M, or 38 in" onSave={(v) => mutateProject(p.id!, (x) => { x.size = v.trim() })} />
+          <p className="muted">Pick the pattern PDF from your device. The app asks which size you are making, then sends it to Anthropic to be read, using your API key.</p>
           {files.length > 0 && (
             <div className="getpdf">
               <p className="muted">Ravelry does not let the app download your PDFs directly. Tap to download it from Ravelry (you need to be signed in there), then choose the downloaded file below.</p>
@@ -72,7 +89,7 @@ export default function PatternReadCard({ p }: { p: Project }) {
           )}
           <label className="button wide">
             Choose pattern PDF
-            <input type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { read(e.target.files?.[0]); e.target.value = '' }} />
+            <input type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
           </label>
           {error && <p role="alert" className="verdict bad">{error}</p>}
         </>
