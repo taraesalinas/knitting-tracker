@@ -22,6 +22,13 @@ export interface Step {
   minutes?: number
 }
 
+/** Fields the sync uses. Filled in automatically whenever a record is saved. */
+export interface Synced {
+  /** Identity shared by every device; the numeric id is local to one browser. */
+  sid?: string
+  updatedAt?: number
+}
+
 export interface Project {
   id?: number
   name: string
@@ -37,6 +44,7 @@ export interface Project {
   steps: Step[]
   createdAt: number
   updatedAt: number
+  sid?: string
   /** Set on projects imported from Ravelry. */
   ravelryId?: number
   coverUrl?: string
@@ -89,14 +97,14 @@ export interface Yarn {
   url: string
 }
 
-export interface Session {
+export interface Session extends Synced {
   id?: number
   projectId: number
   start: number
   end: number | null
 }
 
-export interface Photo {
+export interface Photo extends Synced {
   id?: number
   projectId: number
   blob: Blob
@@ -105,7 +113,7 @@ export interface Photo {
 
 export const TOOL_KINDS = ['Circular needle', 'DPNs', 'Straight needles', 'Interchangeable tip', 'Cable', 'Crochet hook', 'Notion'] as const
 
-export interface Tool {
+export interface Tool extends Synced {
   id?: number
   name: string
   kind: string
@@ -135,10 +143,61 @@ class KnitDB extends Dexie {
       patterns: 'key, source',
       yarns: 'id',
     })
+    this.version(3).stores({
+      projects: '++id, status, ravelryId, sid',
+      sessions: '++id, projectId, sid',
+      photos: '++id, projectId, sid',
+      tools: '++id, projectId, sid',
+    }).upgrade(async (tx) => {
+      const now = Date.now()
+      for (const name of SYNCED_TABLES) {
+        await tx.table(name).toCollection().modify((r: Synced) => { r.sid ??= crypto.randomUUID(); r.updatedAt ??= now })
+      }
+    })
   }
 }
 
+export const SYNCED_TABLES = ['projects', 'sessions', 'photos', 'tools'] as const
+
 export const db = new KnitDB()
+
+// ---- Change tracking for sync ----
+// Every save is stamped with a shared id and a time, and every delete leaves a marker,
+// so two devices can work out which copy of a record is newer.
+
+const TOMBSTONES = 'sync-tombstones'
+export function loadTombstones(): Record<string, number> {
+  try { return JSON.parse(localStorage.getItem(TOMBSTONES) ?? '{}') } catch { return {} }
+}
+export const saveTombstones = (t: Record<string, number>) => localStorage.setItem(TOMBSTONES, JSON.stringify(t))
+
+let tracking = true
+let onChange: () => void = () => {}
+export const onLocalChange = (fn: () => void) => { onChange = fn }
+
+/** Run a bulk write (applying synced data, restoring a backup) without stamping it as a local edit. */
+export async function withoutTracking<T>(fn: () => Promise<T>): Promise<T> {
+  tracking = false
+  try { return await fn() } finally { tracking = true }
+}
+
+for (const name of SYNCED_TABLES) {
+  const table = db[name] as Table<Synced, number>
+  table.hook('creating', (_key, obj) => {
+    obj.sid ??= crypto.randomUUID()
+    if (tracking) { obj.updatedAt = Date.now(); onChange() } else obj.updatedAt ??= Date.now()
+  })
+  table.hook('updating', () => {
+    if (!tracking) return undefined
+    onChange()
+    return { updatedAt: Date.now() }
+  })
+  table.hook('deleting', (_key, obj) => {
+    if (!tracking || !obj?.sid) return
+    saveTombstones({ ...loadTombstones(), [obj.sid]: Date.now() })
+    onChange()
+  })
+}
 
 export const uid = () => crypto.randomUUID()
 

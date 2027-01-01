@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { syncNow } from './sync'
 import { clearConnection, loadConnection, saveConnection, syncFromRavelry, type Connection } from './ravelry'
 
 export default function RavelryCard() {
@@ -13,6 +14,7 @@ export default function RavelryCard() {
     try {
       const r = await syncFromRavelry(c, setMsg)
       if (firstTime) { saveConnection(c); setSaved(c) }
+      syncNow()
       setMsg(`Done: ${r.patterns} library patterns, ${r.queued} queued, ${r.yarns} yarns, ${r.projectsAdded} new project${r.projectsAdded === 1 ? '' : 's'}` +
         (r.projectsKept ? ` (${r.projectsKept} already here, left as they are).` : '.'))
     } catch (e) {

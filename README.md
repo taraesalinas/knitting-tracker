@@ -22,9 +22,13 @@ how long is left, which tools are on which project, and photos along the way.
   (in yards, or weigh the ball and type grams). The app projects use to the end from progress so far
   and flags yarn that is tight or likely to run out. Before you start, it compares what you have with
   the yardage the pattern calls for.
+- **Sync between devices** (More tab): saves a copy of everything, photos included, to a private GitHub
+  repository you own, and merges it with each device. It runs when the app opens and a few seconds
+  after each change. For each record the most recent save wins.
 - **Backup**: download everything as one file and restore it on another device.
 
-Everything is stored in the browser on the device (IndexedDB). There is no server and no sync yet.
+Everything is stored in the browser on the device (IndexedDB). There is no server; sync uses a GitHub
+repository as shared storage.
 
 ### Connecting Ravelry
 
@@ -32,10 +36,18 @@ Create an app at ravelry.com/pro/developer with **Basic Auth: personal** credent
 type cannot see your own library or stash). Enter your Ravelry username and the two keys on the More
 tab. The keys are kept in that browser only and are never part of the repository or a backup.
 
+### Setting up sync
+
+1. Create a private repository, for example `knitting-data`.
+2. Create a fine-grained personal access token limited to that repository with
+   **Contents: Read and write**.
+3. On each device, enter the repository (`owner/name`) and the token on the More tab.
+
+The token is kept in that browser only. The repository holds `data.json` and a `photos/` folder.
+
 ## Not built yet
 
 - Importing the Ravelry needle inventory into Tools.
-- Syncing between devices.
 
 ## Running it
 

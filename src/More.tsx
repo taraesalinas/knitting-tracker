@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { db } from './db'
+import { db, withoutTracking } from './db'
+import SyncCard from './SyncCard'
+import { syncNow } from './sync'
 import RavelryCard from './RavelryCard'
 
 const toDataUrl = (b: Blob) => new Promise<string>((res, rej) => {
@@ -22,7 +24,7 @@ export async function importAll(text: string) {
   const data = JSON.parse(text)
   if (data.app !== 'knitting-tracker' || !Array.isArray(data.projects)) throw new Error('This is not a Knitting Tracker backup file.')
   const photos = await Promise.all((data.photos ?? []).map(async (p: any) => ({ ...p, blob: await (await fetch(p.blob)).blob() })))
-  await db.transaction('rw', [db.projects, db.sessions, db.photos, db.tools, db.patterns, db.yarns], async () => {
+  await withoutTracking(() => db.transaction('rw', [db.projects, db.sessions, db.photos, db.tools, db.patterns, db.yarns], async () => {
     await Promise.all([db.projects.clear(), db.sessions.clear(), db.photos.clear(), db.tools.clear(), db.patterns.clear(), db.yarns.clear()])
     await db.patterns.bulkAdd(data.patterns ?? [])
     await db.yarns.bulkAdd(data.yarns ?? [])
@@ -30,7 +32,8 @@ export async function importAll(text: string) {
     await db.sessions.bulkAdd(data.sessions ?? [])
     await db.tools.bulkAdd(data.tools ?? [])
     await db.photos.bulkAdd(photos)
-  })
+  }))
+  syncNow()
 }
 
 export default function More() {
@@ -53,9 +56,10 @@ export default function More() {
     <>
       <header className="top"><h1>More</h1></header>
       <RavelryCard />
+      <SyncCard />
       <div className="card">
         <h3>Backup</h3>
-        <p>Your projects, photos and tools are stored in this browser on this device only. Download a backup now and then, and use it to move everything to another device. Your Ravelry keys are not included in the backup.</p>
+        <p>A backup is one file holding everything in the app on this device. Your Ravelry keys and sync token are not included.</p>
         <button className="primary wide" onClick={download}>Download backup</button>
         <label className="button wide">
           Restore from a backup file
