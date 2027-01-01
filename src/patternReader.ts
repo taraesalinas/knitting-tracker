@@ -104,8 +104,12 @@ export async function readPattern(pdf: Blob, size: string, apiKey: string, onPro
     r.onerror = () => reject(r.error)
     r.readAsDataURL(pdf)
   })
-  // Loaded on demand so the app itself stays small.
-  const [{ default: Anthropic }, { jsonSchemaOutputFormat }] = await Promise.all([import('@anthropic-ai/sdk'), import('@anthropic-ai/sdk/helpers/json-schema')])
+  // Loaded on demand so the app itself stays small. After an app update the old file is gone until the app is reopened.
+  const loaded = await Promise.all([import('@anthropic-ai/sdk'), import('@anthropic-ai/sdk/helpers/json-schema')]).catch(() => null)
+  if (!loaded) throw new PatternReadError('The app was updated since you opened it, or you are offline. Close the app fully, reopen it, and try again.')
+  const [{ default: Anthropic }, { jsonSchemaOutputFormat }] = loaded
+  // Phones drop long requests when the screen sleeps, so keep it awake while reading.
+  const wake = await (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').catch(() => undefined)
   // The key belongs to the person using the app and stays in their browser, so calling from the page is intended.
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true })
   try {
@@ -143,7 +147,10 @@ export async function readPattern(pdf: Blob, size: string, apiKey: string, onPro
     if (e instanceof Anthropic.APIConnectionError) throw new PatternReadError('Could not reach Claude. Check your internet connection.')
     if (e instanceof Anthropic.APIError) throw new PatternReadError(`Claude returned an error (${e.status ?? 'unknown'}).`)
     if (e instanceof SyntaxError) throw new PatternReadError('The layout came back incomplete. Trying again usually works.')
-    throw e
+    if (e instanceof Anthropic.AnthropicError) throw new PatternReadError(`The connection to Claude was cut off before it finished. Keep the app open and on screen while it reads, then try again. (${e.message})`)
+    throw new PatternReadError(`Unexpected problem: ${e instanceof Error ? e.message : String(e)}`)
+  } finally {
+    wake?.release().catch(() => {})
   }
 }
 

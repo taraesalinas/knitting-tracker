@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, mutateProject, ravelryDownloadUrl, type Project } from './db'
+import { Field } from './hooks'
 import { applyPattern, loadClaudeKey, PatternReadError, readPattern, saveClaudeKey, toProjectParts, type ReadResult } from './patternReader'
 
 /** Read a pattern PDF with Claude, show what it found, and apply it to the project on confirmation. */
@@ -20,7 +21,7 @@ export default function PatternReadCard({ p }: { p: Project }) {
     try {
       setResult(await readPattern(file, p.size, key, (chars) => setBusy(`Laying out the pattern… ${chars.toLocaleString()} characters so far`)))
     } catch (e) {
-      setError(e instanceof PatternReadError ? e.message : 'Something went wrong reading the pattern.')
+      setError(e instanceof PatternReadError ? e.message : `Could not read the pattern: ${e instanceof Error ? e.message : String(e)}`)
     } finally { setBusy('') }
   }
   const apply = async () => {
@@ -61,7 +62,8 @@ export default function PatternReadCard({ p }: { p: Project }) {
         </>
       ) : (
         <>
-          <p className="muted">Pick the pattern PDF from your device. It is sent to Anthropic to be read, using your API key{p.size ? `, for size ${p.size}` : '. Set the size under Details first if the pattern has several'}.</p>
+          <p className="muted">Pick the pattern PDF from your device. It is sent to Anthropic to be read, using your API key.</p>
+          <Field label="Size to read for, as the pattern names it (leave empty to use the first size)" value={p.size} placeholder="e.g. M, or 38 in" onSave={(v) => mutateProject(p.id!, (x) => { x.size = v.trim() })} />
           {files.length > 0 && (
             <div className="getpdf">
               <p className="muted">Ravelry does not let the app download your PDFs directly. Tap to download it from Ravelry (you need to be signed in there), then choose the downloaded file below.</p>
