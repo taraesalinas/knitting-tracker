@@ -1,4 +1,7 @@
+import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
+import Sheet from './Sheet'
+import { PatternBrowser, startFromPattern } from './Patterns'
 import { db, newProject, STATUSES, type Photo, type Project, type Session, type Yarn } from './db'
 import { estimate, formatDuration } from './estimate'
 import { useNow, useObjectUrl } from './hooks'
@@ -11,7 +14,11 @@ export default function ProjectList() {
   const stash = useLiveQuery(() => db.yarns.toArray()) ?? []
   const now = useNow(sessions.some((s) => s.end === null))
 
-  const create = async () => { location.hash = `#/p/${await newProject()}` }
+  const patterns = useLiveQuery(() => db.patterns.toArray()) ?? []
+  const [choosing, setChoosing] = useState(false)
+  const blank = async () => { location.hash = `#/p/${await newProject()}` }
+  // With a Ravelry library on hand, a new project starts by choosing its pattern.
+  const create = () => (patterns.length ? setChoosing(true) : blank())
 
   return (
     <>
@@ -19,6 +26,13 @@ export default function ProjectList() {
         <h1>Projects</h1>
         <button className="primary" onClick={create}>+ New</button>
       </header>
+      {choosing && (
+        <Sheet title="New project" onClose={() => setChoosing(false)}>
+          <button className="wide" onClick={blank}>Start without a pattern</button>
+          <h2>Or choose a pattern from Ravelry</h2>
+          <PatternBrowser patterns={patterns} onPick={(p) => startFromPattern(p, 'In progress')} />
+        </Sheet>
+      )}
       {projects && projects.length === 0 && (
         <p className="empty">No projects yet. Tap <b>+ New</b> to add the one on your needles right now.</p>
       )}

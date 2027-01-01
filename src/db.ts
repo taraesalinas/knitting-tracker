@@ -139,6 +139,13 @@ export interface Yarn {
   grams?: number
   imageUrl?: string
   url: string
+  /** Ravelry weight name, e.g. Fingering, DK, Worsted. */
+  weight?: string
+  /** Fibers, most plentiful first. */
+  fibers?: string[]
+  colorFamily?: string
+  /** Ravelry's last-changed stamp, used to avoid looking the entry up again. */
+  ravelryUpdatedAt?: string
 }
 
 export interface Session extends Synced {

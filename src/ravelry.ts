@@ -1,3 +1,4 @@
+import { colorFamily, fibersOf } from './yarnFacets'
 import { blankProject, db, type Pattern, type PatternFile, type Project, type ProjectYarn, type Status, type Yarn } from './db'
 
 const API = 'https://api.ravelry.com'
@@ -37,7 +38,8 @@ export function mapStatus(name: string): Status {
   }
 }
 
-export function mapYarn(s: Rec, username: string): Yarn {
+/** `detail` is the entry's full record, which is where Ravelry keeps weight and fiber. */
+export function mapYarn(s: Rec, username: string, detail?: Rec): Yarn {
   const first = s.primary_pack ?? {}
   const left = s.remaining_pack ?? first
   return {
@@ -52,6 +54,10 @@ export function mapYarn(s: Rec, username: string): Yarn {
     grams: n(left.total_grams),
     imageUrl: photo(s.first_photo),
     url: `${SITE}/people/${username}/stash/${s.permalink}`,
+    weight: detail?.yarn_weight_name ?? detail?.personal_yarn_weight?.name ?? detail?.yarn?.yarn_weight?.name ?? undefined,
+    fibers: fibersOf((detail?.yarn?.yarn_fibers ?? []).map((f: Rec) => ({ name: f.fiber_type?.name ?? '', percentage: f.percentage })).filter((f: { name: string }) => f.name), s.name ?? ''),
+    colorFamily: colorFamily(s.color_family_name ?? detail?.color_family_name, s.colorway_name ?? first.colorway ?? '') || undefined,
+    ravelryUpdatedAt: detail ? s.updated_at : undefined,
   }
 }
 
@@ -190,14 +196,29 @@ export async function syncFromRavelry(c: Connection, progress: (msg: string) => 
   }))
   progress('Reading your stash…')
   const stash = await getAll(c, `people/${u}/stash/list.json`, 'stash')
+  // Weight and fiber live on each entry's own record. Entries unchanged since the last lookup are reused.
+  progress('Reading yarn weights and fibers…')
+  const known = new Map((await db.yarns.toArray()).map((y) => [y.id, y]))
+  const details = new Map<number, Rec>()
+  const lookups = stash.filter((x) => known.get(x.id)?.ravelryUpdatedAt !== x.updated_at)
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let x = lookups.pop(); x; x = lookups.pop()) {
+      try { details.set(x.id, (await get(c, `people/${u}/stash/${x.id}.json`)).stash ?? {}) } catch { /* listed without weight and fiber */ }
+    }
+  }))
+  const toYarn = (x: Rec): Yarn => {
+    const detail = details.get(x.id), prior = known.get(x.id)
+    const y = mapYarn(x, c.username, detail)
+    return detail || !prior ? y : { ...y, weight: prior.weight, fibers: prior.fibers, colorFamily: y.colorFamily ?? prior.colorFamily, ravelryUpdatedAt: prior.ravelryUpdatedAt }
+  }
   progress('Reading your projects…')
   const list = await getAll(c, `projects/${u}/list.json`, 'projects')
 
   const existing = await db.projects.toArray()
-  const known = new Set(existing.map((p) => p.ravelryId).filter(Boolean))
-  const fresh = list.filter((p) => !known.has(p.id))
-  const details: Rec[] = []
-  for (const p of fresh) details.push((await get(c, `projects/${u}/${p.id}.json`)).project)
+  const have = new Set(existing.map((p) => p.ravelryId).filter(Boolean))
+  const fresh = list.filter((p) => !have.has(p.id))
+  const projectDetails: Rec[] = []
+  for (const p of fresh) projectDetails.push((await get(c, `projects/${u}/${p.id}.json`)).project)
 
   progress('Looking up pattern links…')
   const ids = [...volumes, ...queue, ...list].map((x) => x.pattern_id).filter(Boolean)
@@ -209,14 +230,14 @@ export async function syncFromRavelry(c: Connection, progress: (msg: string) => 
     .filter((x) => x.found?.yardsMin || x.found?.yardsMax)
 
   const patterns = [...volumes.map((v) => mapVolume(v, c.username, permalinks, files.get(v.id))), ...queue.map((q) => mapQueued(q, c.username, permalinks))]
-  const yarns = stash.map((s) => mapYarn(s, c.username))
+  const yarns = stash.map(toYarn)
   progress('Saving…')
   await db.transaction('rw', db.patterns, db.yarns, db.projects, async () => {
     await db.patterns.clear(); await db.patterns.bulkPut(patterns)
     await db.yarns.clear(); await db.yarns.bulkPut(yarns)
-    await db.projects.bulkAdd(details.map((p) => mapProject(p, permalinks)))
+    await db.projects.bulkAdd(projectDetails.map((p) => mapProject(p, permalinks)))
     for (const x of backfill) await db.projects.update(x.id, { patternYardsMin: x.found.yardsMin, patternYardsMax: x.found.yardsMax })
   })
   localStorage.setItem('ravelry-last-sync', new Date().toISOString())
-  return { patterns: volumes.length, queued: queue.length, yarns: yarns.length, projectsAdded: details.length, projectsKept: list.length - fresh.length }
+  return { patterns: volumes.length, queued: queue.length, yarns: yarns.length, projectsAdded: projectDetails.length, projectsKept: list.length - fresh.length }
 }

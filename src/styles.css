@@ -123,3 +123,10 @@ input[type=color] { width: 48px; min-width: 48px; padding: 3px; flex: none; }
 .colorrow .row { align-items: flex-end; }
 ul.found { margin: 4px 0; padding-left: 20px; font-size: .9rem; font-weight: 400; } ul.found li { margin: 3px 0; line-height: 1.4; }
 .getpdf > * + * { margin-top: 6px; } .getpdf .button { white-space: normal; overflow-wrap: anywhere; }
+
+.sheet { position: fixed; inset: 0; background: var(--bg); z-index: 20; display: flex; flex-direction: column; }
+.sheet > .top { padding: 12px 14px 0; max-width: 640px; width: 100%; margin: 0 auto 10px; }
+.sheetbody { overflow-y: auto; padding: 0 14px calc(24px + env(safe-area-inset-bottom)); max-width: 640px; width: 100%; margin: 0 auto; flex: 1; }
+.sheetbody > * + * { margin-top: 10px; }
+button.pick { width: 100%; text-align: left; font-weight: 400; color: inherit; background: var(--card); border: 1px solid var(--line); }
+button.pick:disabled { opacity: .55; }

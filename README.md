@@ -25,8 +25,9 @@ how long is left, which tools are on which project, and photos along the way.
 - **Ravelry import** (More tab): copies your pattern library, queue, stash and projects from Ravelry.
   It only reads; nothing is written back. Re-syncing refreshes patterns and yarn and adds new
   projects, leaving projects already in the app untouched.
-- **Yarn** and **Patterns** tabs: searchable lists from Ravelry. Start a project from a pattern, and
-  assign stash yarn to a project.
+- **Yarn** and **Patterns** tabs: searchable lists from Ravelry with photos. Yarn can be grouped by
+  weight, color or fiber, on the tab and when choosing yarn for a project. A new project starts by
+  choosing a pattern from your library or queue, or with none.
 - **Will the yarn last**: for each yarn on a project, enter how much you have and how much is left
   (in yards, or weigh the ball and type grams). The app projects use to the end from progress so far
   and flags yarn that is tight or likely to run out. Before you start, it compares what you have with

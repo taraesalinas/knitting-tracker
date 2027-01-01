@@ -1,4 +1,8 @@
-import { mutateProject, type Project, type ProjectYarn, type Yarn } from './db'
+import { useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import Sheet from './Sheet'
+import { YarnBrowser } from './Yarn'
+import { db, mutateProject, type Project, type ProjectYarn, type Yarn } from './db'
 import { Field, num } from './hooks'
 import { knitFraction, parseAmount, patternCheck, yarnOutlook, type Outlook } from './yarnEstimate'
 
@@ -31,6 +35,8 @@ function verdict(o: Outlook): { cls: string; text: string } {
 
 export default function ProjectYarnCard({ p, stash }: { p: Project; stash: Yarn[] }) {
   const id = p.id!
+  const [picking, setPicking] = useState(false)
+  const projects = useLiveQuery(() => db.projects.toArray()) ?? []
   const yarns = p.yarns ?? []
   const fraction = knitFraction(p.sections)
   const setYarn = (i: number, c: Partial<ProjectYarn>) => mutateProject(id, (x) => { if (x.yarns?.[i]) Object.assign(x.yarns[i], c) })
@@ -74,16 +80,15 @@ export default function ProjectYarnCard({ p, stash }: { p: Project; stash: Yarn[
           {yarns.length > 1 && <p className="muted">Each yarn is projected on its own, assuming it is used evenly through the project.</p>}
         </>
       )}
-      {stash.length > 0 ? (
-        <select value="" aria-label="Add yarn from stash" onChange={(ev) => {
-          const y = stash.find((s) => s.id === Number(ev.target.value))
-          if (y) mutateProject(id, (x) => { x.yarns = [...(x.yarns ?? []), { stashId: y.id, name: y.name, colorway: y.colorway }] })
-        }}>
-          <option value="">+ Use yarn from stash…</option>
-          {[...stash].filter((s) => s.status === 'In stash' && !yarns.some((y) => y.stashId === s.id)).sort((a, b) => a.name.localeCompare(b.name))
-            .map((s) => <option key={s.id} value={s.id}>{s.name}{s.colorway ? ` · ${s.colorway}` : ''}</option>)}
-        </select>
-      ) : <p className="muted">Connect Ravelry on the <a href="#/more">More</a> tab to pick from your stash.</p>}
+      {stash.length > 0
+        ? <button className="wide" onClick={() => setPicking(true)}>+ Choose yarn from stash</button>
+        : <p className="muted">Connect Ravelry on the <a href="#/more">More</a> tab to pick from your stash.</p>}
+      {picking && (
+        <Sheet title="Choose yarn" onClose={() => setPicking(false)}>
+          <YarnBrowser yarns={stash} projects={projects} picked={new Set(yarns.map((y) => y.stashId).filter((x): x is number => x !== undefined))}
+            onPick={(y) => mutateProject(id, (x) => { x.yarns = [...(x.yarns ?? []), { stashId: y.id, name: y.name, colorway: y.colorway }] })} />
+        </Sheet>
+      )}
     </div>
   )
 }
