@@ -12,6 +12,39 @@ export interface Section {
   rowsDone: number
   stStart?: number
   stEnd?: number
+  /** Anything that applies to the whole section. */
+  notes?: string
+  /** Row-by-row instructions. When present, `rows` is worked out from them. */
+  steps?: RowStep[]
+  /** How many times the steps are worked, for cable and lace repeats. */
+  repeats?: number
+  /** Keys of the project colors used in this section. */
+  colors?: string[]
+  chart?: Chart
+}
+
+/** One line of the pattern covering one or more rows, e.g. "Rows 3-6: knit". */
+export interface RowStep {
+  id: string
+  rows: number
+  text: string
+  colors?: string[]
+}
+
+/** A colorwork or cable chart. `cells[0]` is the top line as drawn; row 1 of the knitting is the bottom line.
+ *  A cell holds a project color key, a stitch symbol, or nothing. */
+export interface Chart {
+  cols: number
+  cells: string[][]
+}
+
+/** A color the pattern names (MC, CC1, A…) and what you are using for it. */
+export interface ColorKey {
+  key: string
+  name: string
+  hex: string
+  /** Position in the project's yarn list, when assigned. */
+  yarn?: number
 }
 
 /** Work that is not counted in rows: blocking, seaming, weaving in ends. */
@@ -56,6 +89,7 @@ export interface Project {
   /** Yardage range from the Ravelry pattern page, across all sizes. */
   patternYardsMin?: number
   patternYardsMax?: number
+  colors?: ColorKey[]
 }
 
 /** Yarn used on a project; `stashId` points at a stash entry when there is one. */

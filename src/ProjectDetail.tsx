@@ -5,6 +5,8 @@ import { estimate, formatClock, formatDuration } from './estimate'
 import { Field, num, useNow, useObjectUrl } from './hooks'
 import { shrinkImage } from './image'
 import ProjectYarnCard from './ProjectYarnCard'
+import { ColorsCard, PatternNow, SectionPattern } from './PatternParts'
+import { normalizeSection } from './pattern'
 
 export default function ProjectDetail({ id }: { id: number }) {
   const p = useLiveQuery(() => db.projects.get(id).then((x) => x ?? null), [id])
@@ -88,6 +90,7 @@ export default function ProjectDetail({ id }: { id: number }) {
         ) : (
           <p className="muted">{p.sections.length ? 'All sections are knitted.' : 'Add sections below to get a row counter.'}</p>
         )}
+        {current && <PatternNow p={p} s={current} />}
         <Field multiline label="Note to future me" value={p.stoppedAt} placeholder="e.g. just finished the 3rd cable cross, left sleeve on waste yarn"
           onSave={(v) => save({ stoppedAt: v })} />
       </div>
@@ -102,11 +105,13 @@ export default function ProjectDetail({ id }: { id: number }) {
               <button className="x" aria-label={`Delete ${s.name}`} onClick={() => mutateProject(id, (x) => { x.sections = x.sections.filter((y) => y.id !== s.id) })}>×</button>
             </div>
             <div className="grid4">
-              <Field label="Done" type="number" value={s.rowsDone} onSave={(v) => mutateProject(id, (x) => { const t = x.sections.find((y) => y.id === s.id); if (t) t.rowsDone = Math.min(num(v) ?? 0, t.rows) })} />
-              <Field label="Rows" type="number" value={s.rows} onSave={(v) => mutateProject(id, (x) => { const t = x.sections.find((y) => y.id === s.id); if (t) { t.rows = num(v) ?? 0; t.rowsDone = Math.min(t.rowsDone, t.rows) } })} />
+              <Field label="Done" type="number" value={s.rowsDone} onSave={(v) => mutateProject(id, (x) => { const t = x.sections.find((y) => y.id === s.id); if (t) { t.rowsDone = Math.round(num(v) ?? 0); normalizeSection(t) } })} />
+              <Field label="Rows" type="number" value={s.rows} onSave={(v) => mutateProject(id, (x) => { const t = x.sections.find((y) => y.id === s.id); if (t) { t.rows = Math.round(num(v) ?? 0); normalizeSection(t) } })} />
               <Field label="Sts first row" type="number" value={s.stStart} onSave={(v) => setSection(s.id, { stStart: num(v) })} />
               <Field label="Sts last row" type="number" value={s.stEnd} onSave={(v) => setSection(s.id, { stEnd: num(v) })} />
             </div>
+            {!!s.steps?.length && <p className="muted">Rows is worked out from the steps below.</p>}
+            <SectionPattern p={p} s={s} />
           </div>
         ))}
         <button onClick={addSection}>+ Add section</button>
@@ -146,6 +151,8 @@ export default function ProjectDetail({ id }: { id: number }) {
           </select>
         ) : <p className="muted">Add tools on the <a href="#/tools">Tools</a> tab.</p>}
       </div>
+
+      <ColorsCard p={p} />
 
       <ProjectYarnCard p={p} stash={stash} />
 

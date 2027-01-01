@@ -8,6 +8,11 @@ how long is left, which tools are on which project, and photos along the way.
 - **Projects** grouped by status (in progress, finishing, hibernating, planned, done, frogged).
 - **Row counter and sections**: split a pattern into sections with row counts. Optional stitch
   counts for the first and last row weight progress by stitches, so growing rows count for more.
+- **Pattern steps, repeats and charts**: each section can hold row-by-row instructions, a repeat count
+  (for cable and lace repeats) and a colorwork or cable chart. The counter shows the instruction,
+  repeat and chart line for the row you are on.
+- **Colors**: name the colors a pattern calls for (MC, CC1…), pick how each looks and which yarn it is,
+  and tag steps and chart squares with them.
 - **Timer and time log**: time a knitting session or add minutes by hand.
 - **Time remaining**: worked out from your own pace on that project, plus minutes you set for
   unfinished finishing steps (blocking, seaming and so on).
@@ -46,6 +51,8 @@ tab. The keys are kept in that browser only and are never part of the repository
 The token is kept in that browser only. The repository holds `data.json` and a `photos/` folder.
 
 ## Not built yet
+
+- Reading a pattern PDF automatically; steps and charts are typed in by hand for now.
 
 - Importing the Ravelry needle inventory into Tools.
 
