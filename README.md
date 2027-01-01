@@ -32,7 +32,8 @@ how long is left, which tools are on which project, and photos along the way.
   It only reads; nothing is written back. Re-syncing refreshes patterns and yarn and adds new
   projects, leaving projects already in the app untouched.
 - **Yarn** and **Patterns** tabs: searchable lists from Ravelry with photos. Yarn can be grouped by
-  weight, color or fiber, on the tab and when choosing yarn for a project. A new project starts by
+  weight, color or fiber, on the tab and when choosing yarn for a project. Patterns can be grouped
+  by type (hat, sweater, socks…), yarn weight or yardage. A new project starts by
   choosing a pattern from your library or queue, or with none.
 - **Will the yarn last**: for each yarn on a project, enter how much you have and how much is left
   (in yards, or weigh the ball and type grams). The app projects use to the end from progress so far

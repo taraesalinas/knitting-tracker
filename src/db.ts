@@ -114,6 +114,11 @@ export interface Pattern {
   url: string
   yardsMin?: number
   yardsMax?: number
+  /** Yarn weight the pattern calls for, e.g. Fingering. */
+  weight?: string
+  /** Kind of item, e.g. Hat, Sweater, Socks; and its finer name, e.g. Cardigan. */
+  type?: string
+  subtype?: string
   /** PDFs attached to this library entry on Ravelry. */
   files?: PatternFile[]
 }

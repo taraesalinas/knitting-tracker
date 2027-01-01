@@ -1,4 +1,5 @@
 import { colorFamily, fibersOf } from './yarnFacets'
+import { typeOf } from './patternFacets'
 import { blankProject, db, type Pattern, type PatternFile, type Project, type ProjectYarn, type Status, type Yarn } from './db'
 
 const API = 'https://api.ravelry.com'
@@ -25,7 +26,7 @@ export const clearConnection = () => localStorage.removeItem(KEY)
 
 type Rec = Record<string, any>
 /** What the app keeps about a Ravelry pattern, by pattern id. */
-export type PatternInfo = Record<number, { permalink?: string; yardsMin?: number; yardsMax?: number }>
+export type PatternInfo = Record<number, { permalink?: string; yardsMin?: number; yardsMax?: number; weight?: string; type?: string; subtype?: string }>
 const photo = (p?: Rec | null): string | undefined => p?.small2_url ?? p?.medium_url ?? p?.square_url ?? undefined
 const n = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
 
@@ -79,6 +80,9 @@ export function mapVolume(v: Rec, username: string, info: PatternInfo, files?: P
     url: link ? `${SITE}/patterns/library/${link}` : `${SITE}/people/${username}/library`,
     yardsMin: found?.yardsMin,
     yardsMax: found?.yardsMax,
+    weight: found?.weight,
+    type: found?.type,
+    subtype: found?.subtype,
     ...(files?.length ? { files } : {}),
   }
 }
@@ -96,6 +100,9 @@ export function mapQueued(q: Rec, username: string, info: PatternInfo): Pattern 
     url: link ? `${SITE}/patterns/library/${link}` : `${SITE}/people/${username}/queue`,
     yardsMin: found?.yardsMin,
     yardsMax: found?.yardsMax,
+    weight: found?.weight,
+    type: found?.type,
+    subtype: found?.subtype,
   }
 }
 
@@ -166,7 +173,11 @@ async function getPatternInfo(c: Connection, ids: number[]): Promise<PatternInfo
   for (let i = 0; i < unique.length; i += 50) {
     const d = await get(c, `patterns.json?ids=${unique.slice(i, i + 50).join('+')}`)
     for (const [id, p] of Object.entries<Rec>(d.patterns ?? {})) {
-      if (p) out[Number(id)] = { permalink: p.permalink ?? undefined, yardsMin: n(p.yardage) || undefined, yardsMax: n(p.yardage_max) || undefined }
+      if (!p) continue
+      // The category is a chain from the specific name up through its parents.
+      const chain: string[] = []
+      for (let c = p.pattern_categories?.[0]; c?.name; c = c.parent) chain.push(c.name)
+      out[Number(id)] = { permalink: p.permalink ?? undefined, yardsMin: n(p.yardage) || undefined, yardsMax: n(p.yardage_max) || undefined, weight: p.yarn_weight?.name ?? undefined, ...typeOf(chain) }
     }
   }
   return out
